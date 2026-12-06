@@ -22,6 +22,7 @@ ADR は「なぜその技術・構成を選んだのか」を残す短い文書�
 | [004](./004-auth.md) | Firebase Authentication を使う理由 | 認証は自作しない |
 | [005](./005-security.md) | Security Rules と IAM の使い分け | 「誰が」の層が違う |
 | [006](./006-aggregation.md) | 経費集計の方式 | MVP では都度集計が最も単純 |
+| [007](./007-report-aggregation.md) | レポートの複数月の集計 | 6 か月分を `in` の 1 クエリで読んでアプリで集計 |
 
 ## 書式
 

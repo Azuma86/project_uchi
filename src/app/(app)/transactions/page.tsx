@@ -19,7 +19,8 @@ import { CATEGORY_LABEL, type Transaction } from '@/lib/types';
 import { AppHeader } from '@/components/nav/app-header';
 import { Card, EmptyState, PageMain, SectionHeader } from '@/components/ui/card';
 import { CategoryIcon } from '@/components/ui/category-icon';
-import { ChevronLeftIcon, ChevronRightIcon, ReceiptIcon } from '@/components/ui/icons';
+import { ChartIcon, ReceiptIcon } from '@/components/ui/icons';
+import { MonthSwitcher } from '@/components/ui/month-switcher';
 import { Yen } from '@/components/ui/yen';
 import { ButtonLink } from '@/components/ui/button';
 import { BurdenBar } from '@/features/money/burden-bar';
@@ -86,24 +87,25 @@ export default async function TransactionsPage({
 
   return (
     <>
-      <AppHeader session={session} title="履歴" />
+      <AppHeader
+        session={session}
+        title="履歴"
+        action={
+          <ButtonLink href={`/transactions/report?month=${monthKey}`} size="sm" variant="soft">
+            <ChartIcon size={16} strokeWidth={2.2} />
+            レポート
+          </ButtonLink>
+        }
+      />
       <PageMain>
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3">
-            {/* 月の切り替え */}
-            <nav
-              className="flex items-center justify-between rounded-2xl border border-line/70 bg-surface p-1 shadow-card"
-              aria-label="月の切り替え"
-            >
-              <MonthLink href={buildHref({ month: shiftMonthKey(monthKey, -1) })} direction="prev" />
-              <h2 className="text-[17px] font-bold text-ink">
-                {monthLabel}
-                {monthKey === currentMonth ? (
-                  <span className="ml-2 align-middle text-xs font-semibold text-brand">今月</span>
-                ) : null}
-              </h2>
-              <MonthLink href={buildHref({ month: shiftMonthKey(monthKey, 1) })} direction="next" />
-            </nav>
+            <MonthSwitcher
+              label={monthLabel}
+              isCurrent={monthKey === currentMonth}
+              prevHref={buildHref({ month: shiftMonthKey(monthKey, -1) })}
+              nextHref={buildHref({ month: shiftMonthKey(monthKey, 1) })}
+            />
 
             {/* 集計 */}
             <Card className="flex flex-col gap-4 p-5">
@@ -230,16 +232,4 @@ function groupByDay(transactions: Transaction[]): [string, Transaction[]][] {
     else map.set(key, [tx]);
   }
   return [...map.entries()];
-}
-
-function MonthLink({ href, direction }: { href: string; direction: 'prev' | 'next' }) {
-  return (
-    <Link
-      href={href}
-      aria-label={direction === 'prev' ? '前の月' : '次の月'}
-      className="pressable flex h-11 w-11 items-center justify-center rounded-xl text-ink-soft hover:bg-surface-muted"
-    >
-      {direction === 'prev' ? <ChevronLeftIcon size={22} /> : <ChevronRightIcon size={22} />}
-    </Link>
-  );
 }

@@ -17,6 +17,7 @@ import {
   getTransaction,
   listMonthTransactions,
   listOpenTransactions,
+  listTransactionsForMonths,
   updateTransaction,
   type ShareContext,
   type TransactionInput,
@@ -218,6 +219,18 @@ describe('支出の記録', () => {
     await createTransaction({ familyId, userId: ME, input: input({ date: '2027-01-01' }), context });
     expect(await listMonthTransactions({ familyId, yearMonth: '2027-01' })).toHaveLength(1);
     expect(await listMonthTransactions({ familyId, yearMonth: '2026-12' })).toHaveLength(0);
+  });
+
+  it('レポート用に、複数の月の記録を 1 回で読める (JST の月で分かれる)', async () => {
+    const { familyId, context } = await setupPair();
+    await createTransaction({ familyId, userId: ME, input: input({ date: '2026-10-31' }), context });
+    await createTransaction({ familyId, userId: ME, input: input({ date: '2026-11-15' }), context });
+    await createTransaction({ familyId, userId: ME, input: input({ date: '2026-12-01' }), context });
+    await createTransaction({ familyId, userId: ME, input: input({ date: '2027-01-01' }), context });
+
+    const list = await listTransactionsForMonths({ familyId, yearMonths: ['2026-11', '2026-12', '2026-12'] });
+    expect(list.map((tx) => tx.yearMonth)).toEqual(['2026-12', '2026-11']);
+    expect(await listTransactionsForMonths({ familyId, yearMonths: [] })).toEqual([]);
   });
 
   it('ペアの外の人を「払った人」にできない', async () => {

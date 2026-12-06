@@ -157,6 +157,27 @@ export async function listMonthTransactions(params: {
   return sortNewestFirst(snap.docs.map((doc) => toTransaction(doc.id, params.familyId, doc.data())));
 }
 
+/** `in` クエリに渡せる値の上限 (Firestore の制限) */
+const MAX_MONTHS_PER_QUERY = 30;
+
+/**
+ * 複数の月の記録 (レポート用)。`yearMonth in [...]` の 1 クエリで取得する。
+ * orderBy を付けないので複合インデックスは要らない。read 回数 = その期間の記録の件数。
+ * (設計判断は docs/adr/007-report-aggregation.md を参照)
+ */
+export async function listTransactionsForMonths(params: {
+  familyId: string;
+  yearMonths: readonly string[];
+}): Promise<Transaction[]> {
+  const months = [...new Set(params.yearMonths)];
+  if (months.length === 0) return [];
+  if (months.length > MAX_MONTHS_PER_QUERY) {
+    throw invalidInput(`一度に読める月は ${MAX_MONTHS_PER_QUERY} か月までです`);
+  }
+  const snap = await transactionsCol(params.familyId).where('yearMonth', 'in', months).get();
+  return sortNewestFirst(snap.docs.map((doc) => toTransaction(doc.id, params.familyId, doc.data())));
+}
+
 /**
  * 未精算の立替。等価条件 1 つなので複合インデックスは要らない。
  * 立替の無い記録 (settleStatus == 'none') は読まないので、記録が増えても read は増えない。
