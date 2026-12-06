@@ -57,3 +57,10 @@ crash.log
 # test
 /coverage
 tsconfig.tsbuildinfo
+
+# Claude Code — 個人用の設定とメモ (チーム共有は .claude/settings.json と CLAUDE.md)
+.claude/settings.local.json
+CLAUDE.local.md
+# hook のテストで生成される Python キャッシュ
+__pycache__/
+*.pyc
