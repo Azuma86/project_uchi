@@ -23,6 +23,6 @@ export const APP_TIME_ZONE = 'Asia/Tokyo';
 export const APP_CURRENCY = 'JPY';
 
 /** テーマカラー (PWA manifest / ブラウザ UI と揃える) */
-export const APP_THEME_COLOR = '#f4f7fa';
+export const APP_THEME_COLOR = '#f6f5f1';
 /** ベースカラー = オーシャンブルー。globals.css の --color-brand と同じ値。 */
 export const APP_BRAND_COLOR = '#0b72b5';

@@ -4,7 +4,8 @@ import { useActionState, useState } from 'react';
 import { createFamilyAction, joinFamilyAction } from '@/features/family/actions';
 import { emptyFormState } from '@/lib/form-state';
 import { Button } from '@/components/ui/button';
-import { Field, FormError, TextInput } from '@/components/ui/field';
+import { Field, FormError, SegmentedControl, TextInput } from '@/components/ui/field';
+import { CheckIcon } from '@/components/ui/icons';
 
 /**
  * オンボーディング (ペアの作成 / 参加)。
@@ -22,30 +23,20 @@ export function OnboardingForms() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex rounded-xl bg-surface-muted p-1 text-sm">
-        {(
-          [
-            ['create', 'ふたりをはじめる'],
-            ['join', '招待コードで参加'],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => setTab(value)}
-            className={`min-h-[42px] flex-1 rounded-lg font-medium transition-colors ${
-              tab === value ? 'bg-surface text-ink shadow-sm' : 'text-ink-soft'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="はじめ方"
+        value={tab}
+        onChange={setTab}
+        options={[
+          ['create', 'ふたりをはじめる'],
+          ['join', '招待コードで参加'],
+        ]}
+      />
 
       {tab === 'create' ? (
         <form action={createAction} className="flex flex-col gap-4">
           <FormError message={createState.error} />
-          <ul className="flex flex-col gap-2 text-sm leading-relaxed text-ink-soft">
+          <ul className="flex flex-col gap-3 text-sm leading-relaxed text-ink-soft">
             <Point>家賃・光熱費・食費などの支出を、ふたりで記録できます。</Point>
             <Point>
               カテゴリごとに<strong className="font-semibold text-ink">担当</strong>
@@ -53,7 +44,7 @@ export function OnboardingForms() {
             </Point>
             <Point>はじめたあとに招待コードを発行して、パートナーに送ってください。</Point>
           </ul>
-          <Button type="submit" size="lg" disabled={creating}>
+          <Button type="submit" size="lg" pending={creating}>
             {creating ? '作成中…' : 'はじめる'}
           </Button>
         </form>
@@ -74,10 +65,11 @@ export function OnboardingForms() {
               placeholder="ABCD234XYZ"
               autoCapitalize="characters"
               autoComplete="off"
-              className="text-center text-lg tracking-[0.2em] uppercase"
+              inputSize="lg"
+              className="tabular text-center tracking-[0.25em] uppercase"
             />
           </Field>
-          <Button type="submit" size="lg" disabled={joining}>
+          <Button type="submit" size="lg" pending={joining}>
             {joining ? '参加中…' : '参加する'}
           </Button>
         </form>
@@ -88,9 +80,12 @@ export function OnboardingForms() {
 
 function Point({ children }: { children: React.ReactNode }) {
   return (
-    <li className="flex gap-2">
-      <span aria-hidden className="mt-px shrink-0 text-brand">
-        ・
+    <li className="flex gap-2.5">
+      <span
+        aria-hidden
+        className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent"
+      >
+        <CheckIcon size={13} strokeWidth={2.6} />
       </span>
       <span>{children}</span>
     </li>

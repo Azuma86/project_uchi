@@ -12,7 +12,7 @@
  *   古い残高や古い予定を見せてしまう方が害が大きいため。
  */
 
-const CACHE_VERSION = 'uchi-plus-v1';
+const CACHE_VERSION = 'uchi-plus-v2';
 const STATIC_ASSETS = [
   '/offline.html',
   '/icons/icon-192.png',

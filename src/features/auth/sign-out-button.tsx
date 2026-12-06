@@ -6,6 +6,7 @@ import { signOut } from 'firebase/auth';
 import { getFirebaseAuth } from '@/lib/firebase/client';
 import { useRuntimeConfig } from '@/components/providers/firebase-provider';
 import { Button } from '@/components/ui/button';
+import { LogoutIcon } from '@/components/ui/icons';
 
 /**
  * ログアウト。
@@ -36,7 +37,8 @@ export function SignOutButton({
   }
 
   return (
-    <Button type="button" variant={variant} size={size} onClick={handleSignOut} disabled={busy}>
+    <Button type="button" variant={variant} size={size} onClick={handleSignOut} pending={busy}>
+      {busy ? null : <LogoutIcon size={18} />}
       {busy ? 'ログアウト中…' : 'ログアウト'}
     </Button>
   );

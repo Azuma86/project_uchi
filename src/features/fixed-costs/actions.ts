@@ -66,7 +66,7 @@ export async function createRecurringAction(
   }
 
   revalidatePages();
-  redirect('/fixed-costs');
+  redirect('/fixed-costs?done=fixed-saved');
 }
 
 export async function updateRecurringAction(
@@ -98,7 +98,7 @@ export async function updateRecurringAction(
   }
 
   revalidatePages();
-  redirect('/fixed-costs');
+  redirect('/fixed-costs?done=fixed-saved');
 }
 
 export async function deleteRecurringAction(
@@ -119,5 +119,5 @@ export async function deleteRecurringAction(
   }
 
   revalidatePages();
-  redirect('/fixed-costs');
+  redirect('/fixed-costs?done=fixed-deleted');
 }

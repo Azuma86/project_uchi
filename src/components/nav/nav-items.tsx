@@ -45,7 +45,7 @@ export const NAV_ITEMS: NavItem[] = [
     primary: true,
     icon: (
       <svg viewBox="0 0 24 24" className="h-7 w-7" aria-hidden>
-        <path {...stroke} strokeWidth={2.2} d="M12 5v14M5 12h14" />
+        <path {...stroke} strokeWidth={2.4} d="M12 5v14M5 12h14" />
       </svg>
     ),
   },
@@ -65,13 +65,27 @@ export const NAV_ITEMS: NavItem[] = [
     label: '設定',
     icon: (
       <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden>
-        <circle {...stroke} cx="12" cy="12" r="3" />
-        <path
-          {...stroke}
-          d="M19.4 13.6a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1A2 2 0 1 1 4.2 15.5l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V1.5a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.6 1.1z"
-          transform="translate(0 1.2) scale(0.92) translate(1 0.4)"
-        />
+        <path {...stroke} d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20" />
+        <circle {...stroke} cx="16" cy="7" r="2.5" />
+        <circle {...stroke} cx="8" cy="17" r="2.5" />
       </svg>
     ),
   },
 ];
+
+/** いまの画面がそのナビ項目の中か (/transactions/abc は「履歴」の中) */
+export function isActivePath(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * 入力に集中する画面。下のナビを隠し、ヘッダーの「閉じる」「戻る」から出る。
+ * (保存ボタンを画面の下に固定するので、ナビと重ならないようにする)
+ */
+export function isFocusRoute(pathname: string): boolean {
+  return (
+    pathname === '/add' ||
+    pathname === '/fixed-costs/new' ||
+    /^\/(transactions|fixed-costs)\/[^/]+\/edit$/.test(pathname)
+  );
+}

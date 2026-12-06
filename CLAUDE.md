@@ -24,6 +24,7 @@ A PWA for couples to manage shared money: who bears which category, advances and
 - The Stop gate covers only lint, typecheck and unit tests. After touching `firebase/`, `src/lib/data/` or storage code, run the emulator tests yourself or report them as not run.
 - Unit tests run with `TZ=UTC`, as Cloud Run and CI do, so timezone bugs show up there rather than in local JST runs.
 - Every push to `main` deploys to production; see `.claude/rules/git-workflow.md`.
+- Custom classes in `src/app/globals.css` go in `@layer components`, and `cn` does not merge conflicting Tailwind classes: change a component's look through its props (size, variant), not by overriding the same property in `className`.
 
 ## Context economy
 - README.md is about 2,100 lines: never read it whole. Run `grep -n '^## ' README.md`, then read only the section you need with offset/limit.
