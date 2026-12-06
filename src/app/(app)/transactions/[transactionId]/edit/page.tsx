@@ -54,6 +54,7 @@ export default async function EditTransactionPage({
           familyId={session.familyId}
           members={toMemberViews(household.members, session.userId)}
           rules={household.rules}
+          visibleCategoryIds={household.visibleCategoryIds}
           todayKey={todayJstDayKey()}
           initial={{
             transactionId: transaction.id,

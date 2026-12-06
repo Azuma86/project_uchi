@@ -5,7 +5,7 @@ import { getActiveInviteCode } from '@/lib/data/families';
 import { resolveCategoryRule } from '@/lib/money/shares';
 import { formatJstDate } from '@/lib/datetime';
 import { toMemberViews } from '@/lib/members';
-import { CATEGORY_IDS, PAIR_MAX_MEMBERS } from '@/lib/types';
+import { PAIR_MAX_MEMBERS } from '@/lib/types';
 import { AppHeader } from '@/components/nav/app-header';
 import { Card, CardLink, PageMain, SectionHeader } from '@/components/ui/card';
 import { ChevronRightIcon, TagIcon } from '@/components/ui/icons';
@@ -25,9 +25,9 @@ export default async function SettingsPage() {
   const inviteCode = hasPartner ? null : await getActiveInviteCode(session.familyId);
   const members = toMemberViews(household.members, session.userId);
 
-  // 担当の内訳 (あなた 4 / パートナー 5 / 折半 3)
+  // 担当の内訳 (あなた 4 / パートナー 5 / 折半 3)。記録画面に出しているカテゴリだけ数える
   const counts = new Map<string, number>();
-  for (const id of CATEGORY_IDS) {
+  for (const id of household.visibleCategoryIds) {
     const rule = resolveCategoryRule(id, household.rules, household.memberIds);
     const key = rule.type === 'split' ? 'split' : rule.userId;
     counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -101,7 +101,7 @@ export default async function SettingsPage() {
                 <TagIcon size={20} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-[15px] font-semibold text-ink">カテゴリの担当</p>
+                <p className="text-[15px] font-semibold text-ink">カテゴリの担当と表示</p>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-ink-soft">
                   {members.map((member) => (
                     <span key={member.userId} className="flex items-center gap-1">

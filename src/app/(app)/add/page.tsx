@@ -73,6 +73,7 @@ export default async function AddPage({
           familyId={session.familyId}
           members={members}
           rules={household.rules}
+          visibleCategoryIds={household.visibleCategoryIds}
           todayKey={todayKey}
           initial={initial}
           recurringId={recurring?.id ?? null}

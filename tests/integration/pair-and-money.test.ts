@@ -8,7 +8,7 @@ import {
   leaveFamily,
   listMembers,
   regenerateInviteCode,
-  updateCategoryRules,
+  updateCategorySettings,
 } from '@/lib/data/families';
 import {
   changeTransactionBurden,
@@ -29,7 +29,7 @@ import {
 } from '@/lib/data/recurring';
 import { listSettlements, settleOpenTransactions, undoSettlement } from '@/lib/data/settlements';
 import { AppError } from '@/lib/errors';
-import type { CategoryRules } from '@/lib/types';
+import { DEFAULT_VISIBLE_CATEGORY_IDS, type CategoryRules } from '@/lib/types';
 
 /**
  * データ層の統合テスト (Firestore エミュレータに実際に読み書きする)。
@@ -80,7 +80,12 @@ async function setupPair() {
     food: { type: 'owner', userId: PARTNER },
     dining: { type: 'split' },
   };
-  await updateCategoryRules({ familyId, userId: ME, rules });
+  await updateCategorySettings({
+    familyId,
+    userId: ME,
+    rules,
+    visibleCategoryIds: [...DEFAULT_VISIBLE_CATEGORY_IDS],
+  });
   const context: ShareContext = { rules, memberIds: [ME, PARTNER] };
 
   return { familyId, inviteCode, context };
@@ -162,6 +167,32 @@ describe('ペアの作成と参加', () => {
     expect(family?.categoryRules.rent).toEqual({ type: 'owner', userId: ME });
     expect(family?.categoryRules.dining).toEqual({ type: 'split' });
   });
+
+  it('表示するカテゴリを選ぶ前のペアには、最初の 12 個が出る', async () => {
+    await ensureUserProfile({ userId: THIRD, displayName: 'じろう', email: null, photoUrl: null });
+    const { familyId } = await createFamily({
+      userId: THIRD,
+      displayName: 'じろう',
+      photoUrl: null,
+      name: 'じろうのペア',
+    });
+    const family = await getFamily(familyId);
+    expect(family?.visibleCategoryIds).toEqual(DEFAULT_VISIBLE_CATEGORY_IDS);
+  });
+
+  it('表示するカテゴリを保存すると、並べ直し「その他」を足して読み直せる', async () => {
+    const { familyId, context } = await setupPair();
+    await updateCategorySettings({
+      familyId,
+      userId: ME,
+      rules: context.rules,
+      visibleCategoryIds: ['travel', 'food'],
+    });
+    const family = await getFamily(familyId);
+    expect(family?.visibleCategoryIds).toEqual(['food', 'travel', 'other']);
+    // 担当ルールも同じ保存で消えない
+    expect(family?.categoryRules.rent).toEqual({ type: 'owner', userId: ME });
+  });
 });
 
 describe('支出の記録', () => {
@@ -199,10 +230,11 @@ describe('支出の記録', () => {
   it('担当ルールをあとで変えても、過去の記録の負担は変わらない', async () => {
     const { familyId, context } = await setupPair();
     const id = await createTransaction({ familyId, userId: ME, input: input(), context });
-    await updateCategoryRules({
+    await updateCategorySettings({
       familyId,
       userId: ME,
       rules: { ...context.rules, food: { type: 'owner', userId: ME } },
+      visibleCategoryIds: [...DEFAULT_VISIBLE_CATEGORY_IDS],
     });
     const tx = await getTransaction({ familyId, transactionId: id });
     expect(tx?.shares[PARTNER]).toBe(3240);

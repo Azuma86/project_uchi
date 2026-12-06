@@ -20,6 +20,7 @@ export default async function NewFixedCostPage() {
         <FixedCostForm
           familyId={session.familyId}
           members={toMemberViews(household.members, session.userId)}
+          visibleCategoryIds={household.visibleCategoryIds}
           selfId={session.userId}
           defaultMonth={Number(todayJstDayKey().slice(5, 7))}
         />

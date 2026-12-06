@@ -10,7 +10,6 @@ import { emptyFormState } from '@/lib/form-state';
 import { findPartner, type MemberView } from '@/lib/members';
 import {
   CATEGORY_EMOJI,
-  CATEGORY_IDS,
   CATEGORY_LABEL,
   RECURRING_FREQUENCY_LABEL,
   type CategoryId,
@@ -23,6 +22,7 @@ import { Field, FormError, Select, TextInput, choiceClass } from '@/components/u
 import { TrashIcon } from '@/components/ui/icons';
 import { MemberDot } from '@/components/ui/member-dot';
 import { cn } from '@/lib/cn';
+import { pickableCategoryIds } from '@/lib/categories';
 
 /**
  * 固定費の登録・編集フォーム。
@@ -33,11 +33,14 @@ export function FixedCostForm({
   members,
   selfId,
   defaultMonth,
+  visibleCategoryIds,
   item,
 }: {
   familyId: string;
   members: MemberView[];
   selfId: string;
+  /** ペアが記録画面に出すと決めたカテゴリ */
+  visibleCategoryIds: CategoryId[];
   /** 毎年の固定費を選んだときの初期の月 (JST の今月。サーバーで決めて渡す) */
   defaultMonth: number;
   item?: RecurringItem;
@@ -52,7 +55,14 @@ export function FixedCostForm({
   // エラーで差し戻したときに入力が消えないよう、すべて state で持つ
   const [name, setName] = useState(item?.name ?? '');
   const [amount, setAmount] = useState(item?.amount !== null && item ? String(item.amount) : '');
-  const [categoryId, setCategoryId] = useState<CategoryId>(item?.categoryId ?? 'rent');
+  // 新規の初期値は家賃。家賃を隠しているペアには、表示中の先頭を選んでおく
+  const [categoryId, setCategoryId] = useState<CategoryId>(
+    () =>
+      item?.categoryId ??
+      (visibleCategoryIds.includes('rent') ? 'rent' : (visibleCategoryIds[0] ?? 'other')),
+  );
+  // 編集中の固定費のカテゴリが隠されていても、選んだ状態が見えるよう並べる
+  const categoryChoices = pickableCategoryIds(visibleCategoryIds, item?.categoryId);
   const [paidBy, setPaidBy] = useState(item?.paidBy ?? selfId);
   const [frequency, setFrequency] = useState<RecurringFrequency>(item?.frequency ?? 'monthly');
   const [dayOfMonth, setDayOfMonth] = useState(String(item?.dayOfMonth ?? 27));
@@ -111,7 +121,7 @@ export function FixedCostForm({
             カテゴリ<span className="ml-1 text-danger" aria-hidden>*</span>
           </legend>
           <div className="grid grid-cols-4 gap-2">
-            {CATEGORY_IDS.map((id) => (
+            {categoryChoices.map((id) => (
               <button
                 key={id}
                 type="button"

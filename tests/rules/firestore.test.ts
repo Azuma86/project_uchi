@@ -159,6 +159,14 @@ describe('ペアのメンバー', () => {
     );
   });
 
+  it('表示するカテゴリを直接書き換えられない (サーバー経由のみ)', async () => {
+    await assertFails(
+      updateDoc(doc(ctx(ME), 'families', PAIR_A), {
+        visibleCategoryIds: ['food', 'other'],
+      }),
+    );
+  });
+
   it('負担額を直接書き換えて立替を消すことはできない', async () => {
     await assertFails(
       updateDoc(doc(ctx(PARTNER), 'families', PAIR_A, 'transactions', 'tx1'), {

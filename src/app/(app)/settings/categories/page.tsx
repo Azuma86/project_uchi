@@ -8,7 +8,7 @@ import { AppHeader } from '@/components/nav/app-header';
 import { PageMain } from '@/components/ui/card';
 import { CategoryRulesForm } from '@/features/family/category-rules-form';
 
-export const metadata: Metadata = { title: 'カテゴリの担当' };
+export const metadata: Metadata = { title: 'カテゴリ' };
 export const dynamic = 'force-dynamic';
 
 export default async function CategoryRulesPage() {
@@ -24,15 +24,16 @@ export default async function CategoryRulesPage() {
 
   return (
     <>
-      <AppHeader session={session} title="カテゴリの担当" backHref="/settings" size="narrow" />
+      <AppHeader session={session} title="カテゴリ" backHref="/settings" size="narrow" />
       <PageMain size="narrow">
         <p className="mb-5 px-1 text-sm leading-relaxed text-ink-soft">
-          カテゴリごとに、誰が負担するかを決めます。担当でない人が払ったときは、自動で「立替」になり、精算で清算できます。
+          カテゴリごとに、誰が負担するかを決めます。担当でない人が払ったときは、自動で「立替」になり、精算で清算できます。使わないカテゴリは隠しておけます。
         </p>
         <CategoryRulesForm
           familyId={session.familyId}
           members={toMemberViews(household.members, session.userId)}
           initialValues={initialValues}
+          initialVisible={household.visibleCategoryIds}
         />
       </PageMain>
     </>

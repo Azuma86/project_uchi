@@ -23,6 +23,7 @@ import {
   type UserProfile,
 } from '@/lib/types';
 import { INVITE_CODE_TTL_MS, generateInviteCode } from '@/lib/data/invite-code';
+import { normalizeVisibleCategoryIds } from '@/lib/categories';
 import { logger } from '@/lib/logging/logger';
 
 /**
@@ -273,6 +274,7 @@ export async function getFamily(familyId: string): Promise<Family | null> {
     createdBy: str(data.createdBy),
     memberCount: num(data.memberCount, 0),
     categoryRules: parseCategoryRules(data.categoryRules),
+    visibleCategoryIds: normalizeVisibleCategoryIds(data.visibleCategoryIds),
     createdAt: tsToIso(data.createdAt),
     updatedAt: tsToIso(data.updatedAt),
   };
@@ -356,20 +358,23 @@ export async function regenerateInviteCode(params: {
 }
 
 /**
- * カテゴリの担当ルールを保存する。
+ * カテゴリの担当ルールと、記録画面に出すカテゴリを保存する。
  * 担当者がペアのメンバーかどうかは呼び出し側 (Server Action) で検証する。
  * 過去の記録の負担額は書き込み時に確定しているので、ここで変えても変わらない。
+ * 非表示にしたカテゴリの過去の記録・固定費も、そのまま残る。
  */
-export async function updateCategoryRules(params: {
+export async function updateCategorySettings(params: {
   familyId: string;
   userId: string;
   rules: Partial<Record<CategoryId, CategoryRule>>;
+  visibleCategoryIds: CategoryId[];
 }): Promise<void> {
   await familyDoc(params.familyId).update({
     categoryRules: params.rules,
+    visibleCategoryIds: normalizeVisibleCategoryIds(params.visibleCategoryIds),
     updatedAt: FieldValue.serverTimestamp(),
   });
-  logger.info('担当ルールを変更しました', {
+  logger.info('カテゴリの設定を変更しました', {
     userId: params.userId,
     familyId: params.familyId,
     action: 'family.category_rules.update',
