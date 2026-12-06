@@ -326,8 +326,19 @@ families/{familyId}                         ← ペア
    # 古い経費・写真のインデックスを消すため --force を付ける
    firebase deploy --only firestore:indexes --force
    ```
-2. 古いコレクションを削除する (`families/*/events` `albums` `photos` `expenses`)。
-   Rules で閉じてあるので残っていても読めないが、保存料金がかかる
-3. Cloud Storage の `families/*/photos/` と `thumbnails/` を削除する
-4. 古い `families` ドキュメントには `categoryRules` が無いが、無ければ全カテゴリ折半として扱うので動く。
+2. 新しいアプリのデプロイが終わり、旧アプリが動いていない状態になってから、古いデータを
+   `scripts/cleanup-legacy.ts` で削除する。Rules で閉じてあるので残っていても読めないが、
+   保存料金がかかる。消すのは Firestore の `families/*/events` `albums` `photos` `expenses` と、
+   Cloud Storage の `families/*/photos/` `thumbnails/`、旧経費から参照されているレシート。
+   レシートは新しい記録と同じ `receipts/` にあるので、旧経費だけが参照しているものに限る
+   ```bash
+   gcloud auth application-default login
+   # 何が消えるかを確認する (何も消さない)
+   npx tsx scripts/cleanup-legacy.ts --project <プロジェクトID> --bucket <GCS_BUCKET>
+   # 消す (プロジェクト ID を入力して確定する)
+   npx tsx scripts/cleanup-legacy.ts --project <プロジェクトID> --bucket <GCS_BUCKET> --execute
+   ```
+   バケットはバージョニングが有効なので、消したオブジェクトも `media_retention_days` (Terraform) の
+   日数だけ古いバージョンとして残り、その間は保存料金がかかる (復元もできる)
+3. 古い `families` ドキュメントには `categoryRules` が無いが、無ければ全カテゴリ折半として扱うので動く。
    ただし 3 人以上いるグループはそのまま使えないので、作り直す
