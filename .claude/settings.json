@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "HARNESS_VERIFY_CMD": "npm run -s lint && npm run -s typecheck && npm test -s"
+  },
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Read(!.env.sample)",
+      "Read(!.env.template)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Read(**/*.p12)",
+      "Read(**/*.pfx)",
+      "Read(**/id_rsa*)",
+      "Read(**/id_ecdsa*)",
+      "Read(**/id_ed25519*)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.azure/**)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.netrc)",
+      "Read(~/.npmrc)",
+      "Read(~/.pypirc)",
+      "Read(~/.git-credentials)",
+      "Read(**/*.tfvars)",
+      "Read(**/*.tfstate)",
+      "Read(**/*.tfstate.*)",
+      "Read(**/*service-account*.json)",
+      "Read(**/*serviceaccount*.json)",
+      "Read(**/*-key.json)",
+      "Read(**/gcp-credentials.json)",
+      "Bash(gcloud secrets versions access *)",
+      "Read(/package-lock.json)",
+      "Read(**/*.tsbuildinfo)",
+      "Read(/.next/**)",
+      "Read(/.emulator-data/**)",
+      "Read(/firebase-export-*/**)",
+      "Read(/coverage/**)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(git branch -D *)",
+      "Bash(git stash drop *)",
+      "Bash(git stash clear *)",
+      "Bash(git filter-branch *)",
+      "Bash(git filter-repo *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh release create *)",
+      "Bash(gh release delete *)",
+      "Bash(gh repo delete *)",
+      "Bash(npm publish *)",
+      "Bash(pnpm publish *)",
+      "Bash(yarn publish *)",
+      "Bash(cargo publish *)",
+      "Bash(twine upload *)",
+      "Bash(uv publish *)",
+      "Bash(poetry publish *)",
+      "Bash(gem push *)",
+      "Bash(docker push *)",
+      "Bash(terraform apply *)",
+      "Bash(terraform destroy *)",
+      "Bash(kubectl apply *)",
+      "Bash(kubectl delete *)",
+      "Bash(helm install *)",
+      "Bash(helm upgrade *)",
+      "Bash(helm uninstall *)",
+      "Edit(.claude/settings.json)",
+      "Edit(.claude/settings.local.json)",
+      "Edit(.claude/hooks/**)",
+      "Bash(firebase deploy *)",
+      "Bash(npx firebase-tools deploy *)",
+      "Bash(npx firebase-tools@* deploy *)",
+      "Bash(gcloud run deploy *)",
+      "Bash(gcloud run services delete *)",
+      "Bash(gcloud run services update *)",
+      "Bash(gcloud firestore databases delete *)",
+      "Bash(gsutil rm *)",
+      "Bash(gcloud storage rm *)"
+    ],
+    "allow": [
+      "Bash(python3 .claude/hooks/quality_gate.py verify *)",
+      "Bash(npm run lint)",
+      "Bash(npm run -s lint)",
+      "Bash(npm run typecheck)",
+      "Bash(npm run -s typecheck)",
+      "Bash(npm test)",
+      "Bash(npm test -s)",
+      "Bash(npm test -- *)",
+      "Bash(npx vitest run *)",
+      "Bash(npm run build)",
+      "Bash(npm ls *)",
+      "Bash(python3 -m unittest discover -s .claude/hooks/tests)",
+      "Bash(git status)",
+      "Bash(git status *)",
+      "Bash(git diff)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git branch --show-current)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr list *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh pr diff *)",
+      "Bash(gh run list *)",
+      "Bash(gh run view *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py"
+            ],
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/git_guard.py"
+            ],
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/quality_gate.py",
+              "mark"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/quality_gate.py",
+              "stop"
+            ],
+            "timeout": 600,
+            "statusMessage": "claude-harness: running project checks"
+          }
+        ]
+      }
+    ]
+  }
+}
