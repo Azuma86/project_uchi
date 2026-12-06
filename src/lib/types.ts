@@ -41,6 +41,7 @@ export type UserProfile = {
 
 /**
  * カテゴリ。並び順は記録画面のボタンの並びと同じ。
+ * 記録画面に出すのは、ペアが選んだもの (Family.visibleCategoryIds) だけ。
  * 一覧から外したカテゴリが保存済みデータに残っていても、
  * 読み込み時に 'other' へ丸められる (src/lib/data/transactions.ts)。
  */
@@ -56,6 +57,14 @@ export const CATEGORY_IDS = [
   'transport',
   'furniture',
   'medical',
+  'clothing',
+  'hobby',
+  'travel',
+  'gift',
+  'pet',
+  'kids',
+  'education',
+  'tax',
   'other',
 ] as const;
 export type CategoryId = (typeof CATEGORY_IDS)[number];
@@ -72,6 +81,14 @@ export const CATEGORY_LABEL: Record<CategoryId, string> = {
   transport: '交通・車',
   furniture: '家具・家電',
   medical: '医療',
+  clothing: '服・美容',
+  hobby: '趣味・娯楽',
+  travel: '旅行',
+  gift: '交際費',
+  pet: 'ペット',
+  kids: '子ども',
+  education: '勉強・本',
+  tax: '税金・年金',
   other: 'その他',
 };
 
@@ -87,8 +104,38 @@ export const CATEGORY_EMOJI: Record<CategoryId, string> = {
   transport: '🚗',
   furniture: '🛋',
   medical: '💊',
+  clothing: '👕',
+  hobby: '🎮',
+  travel: '✈️',
+  gift: '🎁',
+  pet: '🐾',
+  kids: '🧸',
+  education: '📚',
+  tax: '🧾',
   other: '📦',
 };
+
+/**
+ * 表示するカテゴリをまだ選んでいないペアに出すもの (最初からあった 12 個)。
+ * 後から足したカテゴリは、ペアが設定で選ぶまで記録画面に出さない。
+ */
+export const DEFAULT_VISIBLE_CATEGORY_IDS: readonly CategoryId[] = [
+  'food',
+  'daily',
+  'dining',
+  'rent',
+  'utilities',
+  'telecom',
+  'subscription',
+  'insurance',
+  'transport',
+  'furniture',
+  'medical',
+  'other',
+];
+
+/** 選べるカテゴリが 1 つもない状態にならないよう、常に表示するカテゴリ */
+export const ALWAYS_VISIBLE_CATEGORY_ID: CategoryId = 'other';
 
 /**
  * カテゴリごとの負担ルール。
@@ -112,6 +159,8 @@ export type Family = {
   createdBy: string;
   memberCount: number;
   categoryRules: CategoryRules;
+  /** 記録画面に出すカテゴリ (CATEGORY_IDS の順。'other' を必ず含む) */
+  visibleCategoryIds: CategoryId[];
   createdAt: string;
   updatedAt: string;
 };

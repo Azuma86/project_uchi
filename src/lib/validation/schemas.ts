@@ -54,6 +54,8 @@ export const categoryRuleValueSchema = z.union([z.literal('split'), idSchema]);
 export const updateCategoryRulesSchema = z.object({
   familyId: idSchema,
   rules: z.partialRecord(categoryIdSchema, categoryRuleValueSchema),
+  /** 記録画面に出すカテゴリ。「その他」は保存時に必ず足す。省略 = 今の表示を変えない */
+  visibleCategoryIds: z.array(categoryIdSchema).max(CATEGORY_IDS.length).optional(),
 });
 
 // ---------------------------------------------------------------------------

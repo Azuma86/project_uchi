@@ -10,7 +10,7 @@ import {
   leaveFamily,
   listMembers,
   regenerateInviteCode,
-  updateCategoryRules,
+  updateCategorySettings,
   updateDisplayName,
 } from '@/lib/data/families';
 import { getHousehold } from '@/lib/data/household';
@@ -146,8 +146,9 @@ export async function regenerateInviteCodeAction(
 }
 
 /**
- * カテゴリの担当を保存する。
- * フォームからは rule_{カテゴリ} = 担当者の UID または 'split' で届く。
+ * カテゴリの担当と、記録画面に出すカテゴリを保存する。
+ * フォームからは rule_{カテゴリ} = 担当者の UID または 'split'、
+ * 表示するカテゴリは visible = カテゴリ ID (複数) で届く。
  */
 export async function updateCategoryRulesAction(
   _prev: FormState,
@@ -162,6 +163,10 @@ export async function updateCategoryRulesAction(
     const parsed = updateCategoryRulesSchema.safeParse({
       familyId: field(formData, 'familyId'),
       rules: rawRules,
+      // 届かなかったときは undefined (= 今の表示を変えない)。本物のフォームは「その他」を必ず送る
+      visibleCategoryIds: formData.has('visible')
+        ? formData.getAll('visible').filter((value) => typeof value === 'string')
+        : undefined,
     });
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? '入力内容を確認してください。' };
@@ -184,9 +189,15 @@ export async function updateCategoryRulesAction(
       rules[categoryId as CategoryId] = { type: 'owner', userId: value };
     }
 
-    await updateCategoryRules({ familyId: session.familyId, userId: session.userId, rules });
+    await updateCategorySettings({
+      familyId: session.familyId,
+      userId: session.userId,
+      rules,
+      // 「その他」を足して並べ直すのはデータ層 (normalizeVisibleCategoryIds) で必ず行う
+      visibleCategoryIds: parsed.data.visibleCategoryIds ?? household.visibleCategoryIds,
+    });
     revalidatePath('/', 'layout');
-    return { success: '担当を保存しました。これからの記録に使われます。' };
+    return { success: '保存しました。これからの記録に使われます。' };
   } catch (error) {
     return toFormState(error, { action: 'family.category_rules.update' });
   }

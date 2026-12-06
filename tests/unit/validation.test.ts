@@ -130,13 +130,32 @@ describe('カテゴリの担当', () => {
       updateCategoryRulesSchema.safeParse({
         familyId: 'pair1',
         rules: { rent: 'user-me', dining: 'split' },
+        visibleCategoryIds: ['rent', 'dining', 'travel'],
       }).success,
     ).toBe(true);
   });
 
   it('存在しないカテゴリは拒否する', () => {
     expect(
-      updateCategoryRulesSchema.safeParse({ familyId: 'pair1', rules: { casino: 'split' } }).success,
+      updateCategoryRulesSchema.safeParse({
+        familyId: 'pair1',
+        rules: { casino: 'split' },
+        visibleCategoryIds: [],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('表示するカテゴリは省略できる (今の表示を変えない)', () => {
+    expect(updateCategoryRulesSchema.safeParse({ familyId: 'pair1', rules: {} }).success).toBe(true);
+  });
+
+  it('表示するカテゴリに存在しないカテゴリは入れられない', () => {
+    expect(
+      updateCategoryRulesSchema.safeParse({
+        familyId: 'pair1',
+        rules: {},
+        visibleCategoryIds: ['food', 'casino'],
+      }).success,
     ).toBe(false);
   });
 });

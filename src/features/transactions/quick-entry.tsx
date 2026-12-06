@@ -10,7 +10,6 @@ import { formatYen } from '@/lib/format';
 import { findMember, findPartner, type MemberView } from '@/lib/members';
 import {
   CATEGORY_EMOJI,
-  CATEGORY_IDS,
   CATEGORY_LABEL,
   type BurdenMode,
   type CategoryId,
@@ -22,6 +21,7 @@ import { BackspaceIcon, ChevronDownIcon, CloseIcon, SwapIcon } from '@/component
 import { MemberDot, SplitDot } from '@/components/ui/member-dot';
 import { Yen } from '@/components/ui/yen';
 import { cn } from '@/lib/cn';
+import { pickableCategoryIds } from '@/lib/categories';
 
 /**
  * 支出の記録画面 (新規・編集で共通)。
@@ -68,6 +68,7 @@ export function QuickEntry({
   familyId,
   members,
   rules,
+  visibleCategoryIds,
   todayKey,
   initial,
   recurringId = null,
@@ -75,6 +76,8 @@ export function QuickEntry({
   familyId: string;
   members: MemberView[];
   rules: CategoryRules;
+  /** ペアが記録画面に出すと決めたカテゴリ */
+  visibleCategoryIds: CategoryId[];
   todayKey: string;
   initial: QuickEntryInitial;
   recurringId?: string | null;
@@ -91,6 +94,13 @@ export function QuickEntry({
   const [date, setDate] = useState(initial.date);
   const [memo, setMemo] = useState(initial.memo);
   const [burdenMode, setBurdenMode] = useState<BurdenMode>(initial.burdenMode);
+
+  // 編集中の記録 (や固定費から開いた記録) のカテゴリが隠されていても、選んだ状態が見えるよう並べる。
+  // 押すたびに並びが変わらないよう、最初のカテゴリだけで決める
+  const categoryChoices = useMemo(
+    () => pickableCategoryIds(visibleCategoryIds, initial.categoryId),
+    [visibleCategoryIds, initial.categoryId],
+  );
 
   const amount = digits ? Number(digits) : 0;
   const memberIds = useMemo(() => members.map((m) => m.userId), [members]);
@@ -243,7 +253,7 @@ export function QuickEntry({
           ) : null}
         </div>
         <div className="grid grid-cols-4 gap-2">
-          {CATEGORY_IDS.map((id) => {
+          {categoryChoices.map((id) => {
             const rule = resolveCategoryRule(id, rules, memberIds);
             const selected = id === categoryId;
             return (

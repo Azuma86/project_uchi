@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { getFamily, listMembers } from '@/lib/data/families';
 import { notFound } from '@/lib/errors';
-import type { CategoryRules, Family, FamilyMember } from '@/lib/types';
+import type { CategoryId, CategoryRules, Family, FamilyMember } from '@/lib/types';
 
 /**
  * ペアの情報 (担当ルール + ふたりのメンバー) をまとめて読む。
@@ -16,6 +16,8 @@ export type Household = {
   members: FamilyMember[];
   memberIds: string[];
   rules: CategoryRules;
+  /** 記録画面に出すカテゴリ */
+  visibleCategoryIds: CategoryId[];
 };
 
 export const getHousehold = cache(async (familyId: string): Promise<Household> => {
@@ -26,5 +28,6 @@ export const getHousehold = cache(async (familyId: string): Promise<Household> =
     members,
     memberIds: members.map((member) => member.userId),
     rules: family.categoryRules,
+    visibleCategoryIds: family.visibleCategoryIds,
   };
 });
