@@ -1,6 +1,7 @@
 import {
   ALWAYS_VISIBLE_CATEGORY_ID,
   CATEGORY_IDS,
+  CATEGORY_LABEL,
   DEFAULT_VISIBLE_CATEGORY_IDS,
   type CategoryId,
 } from '@/lib/types';
@@ -33,4 +34,13 @@ export function pickableCategoryIds(
 ): CategoryId[] {
   if (!current || visibleCategoryIds.includes(current)) return [...visibleCategoryIds];
   return CATEGORY_IDS.filter((id) => id === current || visibleCategoryIds.includes(id));
+}
+
+/**
+ * 狭い枠に出すカテゴリ名。「外食・デート」が「デー／ト」で切れないよう、
+ * 「・」の後ろにだけ折り返せる位置 (ゼロ幅スペース) を入れる。
+ * 表示する要素には [word-break:keep-all] を付けて、ほかの位置では折り返さないようにする。
+ */
+export function breakableCategoryLabel(id: CategoryId): string {
+  return CATEGORY_LABEL[id].replace(/・/g, '・\u200b');
 }

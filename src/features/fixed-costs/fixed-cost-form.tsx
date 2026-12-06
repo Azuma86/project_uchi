@@ -10,7 +10,6 @@ import { emptyFormState } from '@/lib/form-state';
 import { findPartner, type MemberView } from '@/lib/members';
 import {
   CATEGORY_EMOJI,
-  CATEGORY_LABEL,
   RECURRING_FREQUENCY_LABEL,
   type CategoryId,
   type RecurringFrequency,
@@ -22,7 +21,7 @@ import { Field, FormError, Select, TextInput, choiceClass } from '@/components/u
 import { TrashIcon } from '@/components/ui/icons';
 import { MemberDot } from '@/components/ui/member-dot';
 import { cn } from '@/lib/cn';
-import { pickableCategoryIds } from '@/lib/categories';
+import { breakableCategoryLabel, pickableCategoryIds } from '@/lib/categories';
 
 /**
  * 固定費の登録・編集フォーム。
@@ -135,7 +134,7 @@ export function FixedCostForm({
                 <span className="text-xl leading-none" aria-hidden>
                   {CATEGORY_EMOJI[id]}
                 </span>
-                {CATEGORY_LABEL[id]}
+                <span className="[word-break:keep-all]">{breakableCategoryLabel(id)}</span>
               </button>
             ))}
           </div>
