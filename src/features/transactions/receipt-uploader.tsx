@@ -5,6 +5,7 @@ import { requestUploadTargetAction } from '@/features/uploads/actions';
 import { processReceipt } from '@/lib/images/process';
 import { ACCEPT_ATTRIBUTE } from '@/lib/validation/upload';
 import { Button } from '@/components/ui/button';
+import { CameraIcon } from '@/components/ui/icons';
 import { FormError } from '@/components/ui/field';
 
 /**
@@ -75,7 +76,7 @@ export function ReceiptUploader({
       />
 
       {previewUrl ? (
-        <div className="overflow-hidden rounded-xl border border-line bg-surface">
+        <div className="overflow-hidden rounded-2xl border border-line/70 bg-surface-muted">
           <img src={previewUrl} alt="レシートのプレビュー" className="max-h-64 w-full object-contain" />
         </div>
       ) : null}
@@ -85,22 +86,23 @@ export function ReceiptUploader({
           type="button"
           variant="secondary"
           onClick={() => inputRef.current?.click()}
-          disabled={busy}
+          pending={busy}
           className="flex-1"
         >
-          {busy ? 'アップロード中…' : previewUrl ? '📷 撮り直す' : '📷 レシートを撮る / 選ぶ'}
+          {busy ? null : <CameraIcon size={18} />}
+          {busy ? 'アップロード中…' : previewUrl ? '撮り直す' : 'レシートを撮る・選ぶ'}
         </Button>
         {storagePath ? (
           <Button
             type="button"
-            variant="ghost"
+            variant="danger-ghost"
             onClick={() => {
               setStoragePath('');
               setPreviewUrl(null);
             }}
             disabled={busy}
           >
-            削除
+            外す
           </Button>
         ) : null}
       </div>

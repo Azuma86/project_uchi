@@ -7,6 +7,7 @@ const SIZES = {
   sm: 'h-7 w-7 text-xs',
   md: 'h-9 w-9 text-sm',
   lg: 'h-12 w-12 text-base',
+  xl: 'h-16 w-16 text-xl',
 };
 
 /** 名前から安定した色を選ぶ (同じ人はいつも同じ色) */
@@ -46,7 +47,7 @@ export function Avatar({
         className={cn(
           'shrink-0 rounded-full object-cover',
           SIZES[size],
-          color && 'ring-2 ring-offset-1',
+          color && 'ring-2 ring-offset-2 ring-offset-surface',
           color === 'blue' && 'ring-brand',
           color === 'coral' && 'ring-coral',
           className,
@@ -58,13 +59,40 @@ export function Avatar({
     <span
       aria-hidden
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full font-semibold',
+        'inline-flex shrink-0 items-center justify-center rounded-full font-bold',
         SIZES[size],
         color ? `${colorClass(color).soft} ${colorClass(color).text}` : toneFor(displayName),
         className,
       )}
     >
       {initials(displayName)}
+    </span>
+  );
+}
+
+/** ふたりのアバターを少し重ねて並べる (「ふたりで使っている」ことを示す) */
+export function AvatarPair({
+  members,
+  size = 'md',
+  className,
+}: {
+  members: { userId: string; displayName: string; photoUrl: string | null; color: MemberColor | null }[];
+  size?: keyof typeof SIZES;
+  className?: string;
+}) {
+  return (
+    <span className={cn('flex shrink-0 items-center', className)} aria-hidden>
+      {members.slice(0, 2).map((member, index) => (
+        <Avatar
+          key={member.userId}
+          displayName={member.displayName}
+          photoUrl={member.photoUrl}
+          // 写真のときは色の輪を付けない (重ねるための白い輪とぶつかるため)
+          color={member.photoUrl ? null : member.color}
+          size={size}
+          className={cn('ring-[2.5px] ring-surface', index > 0 && '-ml-2.5')}
+        />
+      ))}
     </span>
   );
 }

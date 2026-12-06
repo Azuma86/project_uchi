@@ -7,6 +7,7 @@ import { todayJstDayKey } from '@/lib/datetime';
 import { toMemberViews } from '@/lib/members';
 import { idSchema } from '@/lib/validation/schemas';
 import { AppHeader } from '@/components/nav/app-header';
+import { PageMain } from '@/components/ui/card';
 import { FixedCostForm } from '@/features/fixed-costs/fixed-cost-form';
 
 export const metadata: Metadata = { title: '固定費を編集' };
@@ -29,8 +30,8 @@ export default async function EditFixedCostPage({
 
   return (
     <>
-      <AppHeader session={session} title="固定費を編集" />
-      <main className="mx-auto w-full max-w-xl px-4 py-4">
+      <AppHeader session={session} title="固定費を編集" closeHref="/fixed-costs" size="narrow" />
+      <PageMain size="narrow">
         <FixedCostForm
           familyId={session.familyId}
           members={toMemberViews(household.members, session.userId)}
@@ -38,7 +39,7 @@ export default async function EditFixedCostPage({
           defaultMonth={Number(todayJstDayKey().slice(5, 7))}
           item={item}
         />
-      </main>
+      </PageMain>
     </>
   );
 }

@@ -1,7 +1,10 @@
+import { Suspense } from 'react';
 import { requireSession } from '@/lib/auth/session';
 import { getHousehold } from '@/lib/data/household';
+import { toMemberViews } from '@/lib/members';
 import { BottomNav } from '@/components/nav/bottom-nav';
 import { Sidebar } from '@/components/nav/sidebar';
+import { FlashToast } from '@/components/ui/flash-toast';
 import { SessionProvider } from '@/components/providers/session-provider';
 import { RuntimeConfigProvider } from '@/components/providers/firebase-provider';
 import { getPublicRuntimeConfig } from '@/lib/firebase/client-config';
@@ -21,25 +24,23 @@ export const dynamic = 'force-dynamic';
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
   const household = await getHousehold(session.familyId);
-  const self = household.members.find((member) => member.userId === session.userId);
-  const partner = household.members.find((member) => member.userId !== session.userId);
+  const members = toMemberViews(household.members, session.userId);
 
   return (
     <RuntimeConfigProvider config={getPublicRuntimeConfig()}>
       <SessionProvider session={session}>
         <div className="flex min-h-dvh">
-          <Sidebar
-            session={session}
-            color={self?.color ?? null}
-            partnerName={partner?.displayName ?? null}
-          />
+          <Sidebar members={members} />
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0">
-              {children}
-            </div>
+            <div className="flex-1">{children}</div>
+            {/* 下のナビ (スマホ)。本文の下に、ナビと同じ高さの余白も入れる */}
+            <BottomNav />
           </div>
         </div>
-        <BottomNav />
+        {/* 保存・削除のあとのお知らせ (?done=...)。useSearchParams を使うので Suspense で包む */}
+        <Suspense fallback={null}>
+          <FlashToast />
+        </Suspense>
       </SessionProvider>
     </RuntimeConfigProvider>
   );

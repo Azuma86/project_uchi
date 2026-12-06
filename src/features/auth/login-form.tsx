@@ -16,7 +16,7 @@ import {
 import { useRuntimeConfig } from '@/components/providers/firebase-provider';
 import { getFirebaseAuth } from '@/lib/firebase/client';
 import { Button } from '@/components/ui/button';
-import { Field, FormError, FormSuccess, TextInput } from '@/components/ui/field';
+import { Field, FormError, FormSuccess, SegmentedControl, TextInput } from '@/components/ui/field';
 import { signInSchema, signUpSchema } from '@/lib/validation/schemas';
 
 type Mode = 'signin' | 'signup' | 'magic';
@@ -156,30 +156,20 @@ export function LoginForm() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex rounded-xl bg-surface-muted p-1 text-sm">
-        {(
-          [
-            ['signin', 'ログイン'],
-            ['signup', '新規登録'],
-            ['magic', 'メールリンク'],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => {
-              setMode(value);
-              setError(null);
-              setNotice(null);
-            }}
-            className={`min-h-[40px] flex-1 rounded-lg font-medium transition-colors ${
-              mode === value ? 'bg-surface text-ink shadow-sm' : 'text-ink-soft'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="ログイン方法"
+        value={mode}
+        onChange={(value) => {
+          setMode(value);
+          setError(null);
+          setNotice(null);
+        }}
+        options={[
+          ['signin', 'ログイン'],
+          ['signup', '新規登録'],
+          ['magic', 'メールリンク'],
+        ]}
+      />
 
       <FormError message={error} />
       <FormSuccess message={notice} />
@@ -201,14 +191,14 @@ export function LoginForm() {
           <p className="text-xs text-ink-faint">
             パスワード不要で、メールに届いたリンクからログインできます。
           </p>
-          <Button type="submit" size="lg" disabled={busy}>
+          <Button type="submit" size="lg" pending={busy}>
             {busy ? '送信中…' : 'ログインリンクを送る'}
           </Button>
         </form>
       ) : (
         <form onSubmit={handleEmailSubmit} className="flex flex-col gap-4">
           {mode === 'signup' ? (
-            <Field label="表示名" htmlFor="displayName" required hint="ほかのメンバーに表示される名前です">
+            <Field label="表示名" htmlFor="displayName" required hint="パートナーの画面に表示される名前です">
               <TextInput
                 id="displayName"
                 autoComplete="name"
@@ -251,7 +241,7 @@ export function LoginForm() {
             />
           </Field>
 
-          <Button type="submit" size="lg" disabled={busy}>
+          <Button type="submit" size="lg" pending={busy}>
             {busy ? '処理中…' : mode === 'signup' ? '登録してはじめる' : 'ログイン'}
           </Button>
         </form>

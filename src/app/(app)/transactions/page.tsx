@@ -14,11 +14,13 @@ import {
   shiftMonthKey,
   todayJstDayKey,
 } from '@/lib/datetime';
-import { formatYen } from '@/lib/format';
 import { toMemberViews } from '@/lib/members';
-import { CATEGORY_EMOJI, CATEGORY_LABEL, type Transaction } from '@/lib/types';
+import { CATEGORY_LABEL, type Transaction } from '@/lib/types';
 import { AppHeader } from '@/components/nav/app-header';
-import { Card, CardHeader, EmptyState } from '@/components/ui/card';
+import { Card, EmptyState, PageMain, SectionHeader } from '@/components/ui/card';
+import { CategoryIcon } from '@/components/ui/category-icon';
+import { ChevronLeftIcon, ChevronRightIcon, ReceiptIcon } from '@/components/ui/icons';
+import { Yen } from '@/components/ui/yen';
 import { ButtonLink } from '@/components/ui/button';
 import { BurdenBar } from '@/features/money/burden-bar';
 import { TransactionRow } from '@/features/transactions/transaction-row';
@@ -85,108 +87,135 @@ export default async function TransactionsPage({
   return (
     <>
       <AppHeader session={session} title="履歴" />
-      <main className="mx-auto w-full max-w-3xl px-4 py-4">
-        <div className="flex flex-col gap-4 pb-4">
-          {/* 月の切り替え */}
-          <nav className="flex items-center justify-between" aria-label="月の切り替え">
-            <MonthLink href={buildHref({ month: shiftMonthKey(monthKey, -1) })} arrow="‹" label="前の月" />
-            <h2 className="text-lg font-bold text-ink">{monthLabel}</h2>
-            <MonthLink href={buildHref({ month: shiftMonthKey(monthKey, 1) })} arrow="›" label="次の月" />
-          </nav>
+      <PageMain>
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-3">
+            {/* 月の切り替え */}
+            <nav
+              className="flex items-center justify-between rounded-2xl border border-line/70 bg-surface p-1 shadow-card"
+              aria-label="月の切り替え"
+            >
+              <MonthLink href={buildHref({ month: shiftMonthKey(monthKey, -1) })} direction="prev" />
+              <h2 className="text-[17px] font-bold text-ink">
+                {monthLabel}
+                {monthKey === currentMonth ? (
+                  <span className="ml-2 align-middle text-xs font-semibold text-brand">今月</span>
+                ) : null}
+              </h2>
+              <MonthLink href={buildHref({ month: shiftMonthKey(monthKey, 1) })} direction="next" />
+            </nav>
 
-          {/* 集計 */}
-          <Card className="flex flex-col gap-3 p-4">
-            <div className="flex items-baseline justify-between gap-3">
-              <p className="text-sm text-ink-soft">ふたりの支出（{summary.count}件）</p>
-              <p className="tabular text-2xl font-bold text-ink">{formatYen(summary.total)}</p>
-            </div>
-            <BurdenBar members={members} burdenByMember={summary.burdenByMember} />
-          </Card>
-
-          {summary.byCategory.length > 0 ? (
-            <Card>
-              <CardHeader title="カテゴリ別" />
-              <ul className="flex flex-col gap-2 p-4">
-                {summary.byCategory.map((row) => {
-                  const ratio = summary.total > 0 ? row.total / summary.total : 0;
-                  return (
-                    <li key={row.categoryId} className="flex items-center gap-3">
-                      <span className="w-6 text-center" aria-hidden>
-                        {CATEGORY_EMOJI[row.categoryId]}
-                      </span>
-                      <span className="w-24 shrink-0 truncate text-sm text-ink-soft">
-                        {CATEGORY_LABEL[row.categoryId]}
-                      </span>
-                      <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-muted">
-                        <span
-                          className="block h-full rounded-full bg-brand/70"
-                          style={{ width: `${Math.max(4, Math.round(ratio * 100))}%` }}
-                        />
-                      </span>
-                      <span className="tabular w-20 shrink-0 text-right text-sm font-medium text-ink">
-                        {formatYen(row.total)}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+            {/* 集計 */}
+            <Card className="flex flex-col gap-4 p-5">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="text-sm font-bold text-ink-soft">ふたりの支出</p>
+                <span className="text-xs font-semibold text-ink-faint">{summary.count}件</span>
+              </div>
+              <Yen
+                value={summary.total}
+                className="-mt-3 block text-[34px] font-extrabold leading-tight tracking-tight text-ink"
+              />
+              <BurdenBar members={members} burdenByMember={summary.burdenByMember} />
             </Card>
-          ) : null}
-
-          {/* 絞り込み */}
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {FILTERS.map((option) => (
-              <Link
-                key={option.label}
-                href={buildHref({ filter: option.value })}
-                className={cn(
-                  'shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
-                  filter === option.value
-                    ? 'border-brand bg-brand text-white'
-                    : 'border-line bg-surface text-ink-soft hover:bg-surface-muted',
-                )}
-              >
-                {option.label}
-              </Link>
-            ))}
           </div>
 
-          {/* 一覧 (日ごと) */}
-          {byDay.length === 0 ? (
-            <Card>
-              <EmptyState
-                icon="🧾"
-                title={filter ? '該当する記録はありません' : `${monthLabel}の記録はありません`}
-                action={
-                  <ButtonLink href="/add" size="sm">
-                    支出を記録する
-                  </ButtonLink>
-                }
-              />
-            </Card>
-          ) : (
-            byDay.map(([dayKey, list]) => (
-              <Card key={dayKey}>
-                <div className="flex items-center justify-between border-b border-line px-4 py-2">
-                  <h3 className="text-sm font-semibold text-ink-soft">
-                    {formatJstDateWithWeekday(`${dayKey}T00:00:00+09:00`)}
-                  </h3>
-                  <span className="tabular text-sm text-ink-faint">
-                    {formatYen(list.reduce((sum, tx) => sum + tx.amount, 0))}
-                  </span>
-                </div>
-                <ul className="divide-y divide-line">
-                  {list.map((transaction) => (
-                    <li key={transaction.id}>
-                      <TransactionRow transaction={transaction} members={members} showDate={false} />
-                    </li>
-                  ))}
+          {summary.byCategory.length > 0 ? (
+            <section>
+              <SectionHeader title="カテゴリ別" />
+              <Card>
+                <ul className="flex flex-col gap-3.5 p-4">
+                  {summary.byCategory.map((row) => {
+                    const ratio = summary.total > 0 ? row.total / summary.total : 0;
+                    return (
+                      <li key={row.categoryId} className="flex items-center gap-3">
+                        <CategoryIcon categoryId={row.categoryId} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="truncate text-sm font-semibold text-ink">
+                              {CATEGORY_LABEL[row.categoryId]}
+                            </span>
+                            <span className="flex items-baseline gap-2">
+                              <span className="tabular text-xs text-ink-faint">
+                                {Math.round(ratio * 100)}%
+                              </span>
+                              <Yen value={row.total} className="text-sm font-bold text-ink" />
+                            </span>
+                          </div>
+                          <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                            <span
+                              className="block h-full rounded-full bg-ink-soft/45"
+                              style={{ width: `${Math.max(3, Math.round(ratio * 100))}%` }}
+                            />
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               </Card>
-            ))
-          )}
+            </section>
+          ) : null}
+
+          <section className="flex flex-col gap-4">
+            {/* 絞り込み */}
+            <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="group" aria-label="絞り込み">
+              {FILTERS.map((option) => (
+                <Link
+                  key={option.label}
+                  href={buildHref({ filter: option.value })}
+                  aria-current={filter === option.value ? 'true' : undefined}
+                  className={cn(
+                    'pressable flex min-h-[40px] shrink-0 items-center rounded-full border px-4 text-sm font-semibold',
+                    filter === option.value
+                      ? 'border-ink bg-ink text-white'
+                      : 'border-line bg-surface text-ink-soft hover:bg-surface-muted',
+                  )}
+                >
+                  {option.label}
+                </Link>
+              ))}
+            </div>
+
+            {/* 一覧 (日ごと) */}
+            {byDay.length === 0 ? (
+              <Card>
+                <EmptyState
+                  icon={<ReceiptIcon size={28} />}
+                  title={filter ? '該当する記録はありません' : `${monthLabel}の記録はありません`}
+                  action={
+                    <ButtonLink href="/add" size="md">
+                      支出を記録する
+                    </ButtonLink>
+                  }
+                />
+              </Card>
+            ) : (
+              byDay.map(([dayKey, list]) => (
+                <div key={dayKey}>
+                  <div className="flex items-baseline justify-between px-1 pb-2">
+                    <h3 className="text-sm font-bold text-ink-soft">
+                      {formatJstDateWithWeekday(`${dayKey}T00:00:00+09:00`)}
+                    </h3>
+                    <Yen
+                      value={list.reduce((sum, tx) => sum + tx.amount, 0)}
+                      className="text-xs font-semibold text-ink-faint"
+                    />
+                  </div>
+                  <Card className="overflow-hidden">
+                    <ul className="divide-y divide-line/70">
+                      {list.map((transaction) => (
+                        <li key={transaction.id}>
+                          <TransactionRow transaction={transaction} members={members} showDate={false} />
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
+                </div>
+              ))
+            )}
+          </section>
         </div>
-      </main>
+      </PageMain>
     </>
   );
 }
@@ -203,14 +232,14 @@ function groupByDay(transactions: Transaction[]): [string, Transaction[]][] {
   return [...map.entries()];
 }
 
-function MonthLink({ href, arrow, label }: { href: string; arrow: string; label: string }) {
+function MonthLink({ href, direction }: { href: string; direction: 'prev' | 'next' }) {
   return (
     <Link
       href={href}
-      aria-label={label}
-      className="flex h-11 w-11 items-center justify-center rounded-full text-xl text-ink-soft transition-colors hover:bg-surface-muted"
+      aria-label={direction === 'prev' ? '前の月' : '次の月'}
+      className="pressable flex h-11 w-11 items-center justify-center rounded-xl text-ink-soft hover:bg-surface-muted"
     >
-      {arrow}
+      {direction === 'prev' ? <ChevronLeftIcon size={22} /> : <ChevronRightIcon size={22} />}
     </Link>
   );
 }

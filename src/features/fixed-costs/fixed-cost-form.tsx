@@ -17,8 +17,10 @@ import {
   type RecurringFrequency,
   type RecurringItem,
 } from '@/lib/types';
-import { Button, ButtonLink } from '@/components/ui/button';
-import { Field, FormError, Select, TextInput } from '@/components/ui/field';
+import { Button } from '@/components/ui/button';
+import { ConfirmButton } from '@/components/ui/confirm-button';
+import { Field, FormError, Select, TextInput, choiceClass } from '@/components/ui/field';
+import { TrashIcon } from '@/components/ui/icons';
 import { MemberDot } from '@/components/ui/member-dot';
 import { cn } from '@/lib/cn';
 
@@ -60,160 +62,177 @@ export function FixedCostForm({
   const partner = findPartner(members);
 
   return (
-    <div className="flex flex-col gap-4">
-      <form action={action} className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
+      <form action={action} className="flex flex-col gap-5">
         <input type="hidden" name="familyId" value={familyId} />
         {item ? <input type="hidden" name="recurringId" value={item.id} /> : null}
         <input type="hidden" name="paidBy" value={paidBy} />
         <input type="hidden" name="frequency" value={frequency} />
+        <input type="hidden" name="categoryId" value={categoryId} />
 
-        <FormError message={state.error} />
-
-        <Field label="名前" htmlFor="name" required>
-          <TextInput
-            id="name"
-            name="name"
-            required
-            maxLength={40}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="例: 家賃、電気代、Netflix"
-          />
-        </Field>
-
-        <Field
-          label="金額"
-          htmlFor="amount"
-          hint="電気代など毎月金額が変わるものは空欄にしてください。引き落とし日に入力をお願いします。"
-        >
-          <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg text-ink-soft">
-              ¥
-            </span>
+        <div className="flex flex-col gap-5 rounded-card border border-line/70 bg-surface p-4 shadow-card">
+          <Field label="名前" htmlFor="name" required>
             <TextInput
-              id="amount"
-              name="amount"
-              inputMode="numeric"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="空欄 = 毎回入力する"
-              className="tabular pl-7 text-lg font-semibold"
+              id="name"
+              name="name"
+              required
+              maxLength={40}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="例：家賃、電気代、Netflix"
             />
-          </div>
-        </Field>
+          </Field>
 
-        <Field label="カテゴリ" htmlFor="categoryId" required>
-          <Select
-            id="categoryId"
-            name="categoryId"
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value as CategoryId)}
+          <Field
+            label="金額"
+            htmlFor="amount"
+            hint="電気代など毎月金額が変わるものは空欄にしてください。引き落とし日に入力をお願いします。"
           >
-            {CATEGORY_IDS.map((id) => (
-              <option key={id} value={id}>
-                {CATEGORY_EMOJI[id]} {CATEGORY_LABEL[id]}
-              </option>
-            ))}
-          </Select>
-        </Field>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lg font-semibold text-ink-faint">
+                ¥
+              </span>
+              <TextInput
+                id="amount"
+                name="amount"
+                inputMode="numeric"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="空欄 = 毎回入力する"
+                inputSize="lg"
+                className="tabular pl-8 placeholder:text-base placeholder:font-normal"
+              />
+            </div>
+          </Field>
+        </div>
 
-        {partner ? (
-          <Field label="支払う人（引き落とされる口座・カード）">
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 px-1 text-sm font-semibold text-ink-soft">
+            カテゴリ<span className="ml-1 text-danger" aria-hidden>*</span>
+          </legend>
+          <div className="grid grid-cols-4 gap-2">
+            {CATEGORY_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setCategoryId(id)}
+                aria-pressed={categoryId === id}
+                className={cn(
+                  'flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 text-[11px] leading-tight sm:text-xs',
+                  choiceClass(categoryId === id),
+                )}
+              >
+                <span className="text-xl leading-none" aria-hidden>
+                  {CATEGORY_EMOJI[id]}
+                </span>
+                {CATEGORY_LABEL[id]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="flex flex-col gap-5 rounded-card border border-line/70 bg-surface p-4 shadow-card">
+          {partner ? (
+            <Field label="支払う人（引き落とされる口座・カード）">
+              <div className="flex gap-2">
+                {members.map((member) => (
+                  <button
+                    key={member.userId}
+                    type="button"
+                    onClick={() => setPaidBy(member.userId)}
+                    aria-pressed={paidBy === member.userId}
+                    className={cn(
+                      'flex min-h-[48px] min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-2 text-[15px]',
+                      choiceClass(paidBy === member.userId),
+                    )}
+                  >
+                    <MemberDot color={member.color} />
+                    <span className="truncate">{member.label}</span>
+                  </button>
+                ))}
+              </div>
+            </Field>
+          ) : null}
+
+          <Field label="引き落とし">
             <div className="flex gap-2">
-              {members.map((member) => (
+              {(['monthly', 'yearly'] as const).map((value) => (
                 <button
-                  key={member.userId}
+                  key={value}
                   type="button"
-                  onClick={() => setPaidBy(member.userId)}
-                  aria-pressed={paidBy === member.userId}
+                  onClick={() => setFrequency(value)}
+                  aria-pressed={frequency === value}
                   className={cn(
-                    'flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl border px-2 text-[15px] font-medium transition-colors',
-                    paidBy === member.userId
-                      ? 'border-brand bg-brand-soft text-brand-dark'
-                      : 'border-line text-ink-soft hover:bg-surface-muted',
+                    'min-h-[48px] flex-1 rounded-xl px-2 text-[15px]',
+                    choiceClass(frequency === value),
                   )}
                 >
-                  <MemberDot color={member.color} />
-                  {member.label}
+                  {RECURRING_FREQUENCY_LABEL[value]}
                 </button>
               ))}
             </div>
           </Field>
-        ) : null}
 
-        <Field label="引き落とし">
-          <div className="flex gap-2">
-            {(['monthly', 'yearly'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setFrequency(value)}
-                aria-pressed={frequency === value}
-                className={cn(
-                  'min-h-[46px] flex-1 rounded-xl border px-2 text-[15px] font-medium transition-colors',
-                  frequency === value
-                    ? 'border-brand bg-brand-soft text-brand-dark'
-                    : 'border-line text-ink-soft hover:bg-surface-muted',
-                )}
-              >
-                {RECURRING_FREQUENCY_LABEL[value]}
-              </button>
-            ))}
-          </div>
-        </Field>
-
-        <div className="flex gap-3">
-          {frequency === 'yearly' ? (
+          <div className="flex gap-3">
+            {frequency === 'yearly' ? (
+              <div className="flex-1">
+                <Field label="月" htmlFor="month" required>
+                  <Select
+                    id="month"
+                    name="month"
+                    value={month}
+                    onChange={(e) => setMonth(e.target.value)}
+                  >
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                      <option key={m} value={m}>
+                        {m}月
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+            ) : (
+              <input type="hidden" name="month" value="" />
+            )}
             <div className="flex-1">
-              <Field label="月" htmlFor="month" required>
+              <Field label="日" htmlFor="dayOfMonth" required>
                 <Select
-                  id="month"
-                  name="month"
-                  value={month}
-                  onChange={(e) => setMonth(e.target.value)}
+                  id="dayOfMonth"
+                  name="dayOfMonth"
+                  value={dayOfMonth}
+                  onChange={(e) => setDayOfMonth(e.target.value)}
                 >
-                  {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-                    <option key={m} value={m}>
-                      {m}月
+                  {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                    <option key={d} value={d}>
+                      {d === 31 ? '月末（31日）' : `${d}日`}
                     </option>
                   ))}
                 </Select>
               </Field>
             </div>
-          ) : (
-            <input type="hidden" name="month" value="" />
-          )}
-          <div className="flex-1">
-            <Field label="日" htmlFor="dayOfMonth" required>
-              <Select
-                id="dayOfMonth"
-                name="dayOfMonth"
-                value={dayOfMonth}
-                onChange={(e) => setDayOfMonth(e.target.value)}
-              >
-                {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                  <option key={d} value={d}>
-                    {d === 31 ? '月末（31日）' : `${d}日`}
-                  </option>
-                ))}
-              </Select>
-            </Field>
           </div>
         </div>
 
         {isEdit ? (
-          <label className="flex min-h-[46px] items-center gap-3 rounded-xl border border-line bg-surface px-3 text-[15px] text-ink">
+          <label className="flex min-h-[60px] cursor-pointer items-center gap-3 rounded-card border border-line/70 bg-surface px-4 py-3 shadow-card">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold text-ink">自動で記録する</span>
+              <span className="block text-xs text-ink-faint">オフにすると停止中になり、記録しなくなります</span>
+            </span>
             <input
               type="checkbox"
               name="active"
               checked={active}
               onChange={(e) => setActive(e.target.checked)}
-              className="h-5 w-5 accent-brand"
+              className="peer sr-only"
             />
-            有効（オフにすると自動で記録しなくなります）
+            <span
+              aria-hidden
+              className="relative h-7 w-12 shrink-0 rounded-full bg-line transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand after:absolute after:left-0.5 after:top-0.5 after:h-6 after:w-6 after:rounded-full after:bg-white after:shadow-card after:transition-transform peer-checked:after:translate-x-5"
+            />
           </label>
         ) : (
-          <label className="flex items-start gap-3 rounded-xl border border-line bg-surface px-3 py-3 text-sm leading-relaxed text-ink-soft">
+          <label className="flex cursor-pointer items-start gap-3 rounded-card border border-line/70 bg-surface px-4 py-3.5 text-sm leading-relaxed text-ink-soft shadow-card">
             <input
               type="checkbox"
               name="postThisMonth"
@@ -230,13 +249,12 @@ export function FixedCostForm({
           </label>
         )}
 
-        <div className="flex flex-col gap-2 pt-2">
-          <Button type="submit" size="lg" disabled={pending}>
+        {/* 保存は画面の下に固定する。エラーもボタンのすぐ上に出して、見落とさないようにする */}
+        <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-line/70 bg-canvas/90 px-4 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2.5 backdrop-blur-xl backdrop-saturate-150">
+          <FormError message={state.error} />
+          <Button type="submit" size="lg" pending={pending}>
             {pending ? '保存中…' : isEdit ? '保存する' : '登録する'}
           </Button>
-          <ButtonLink href="/fixed-costs" variant="ghost" size="lg">
-            キャンセル
-          </ButtonLink>
         </div>
       </form>
 
@@ -248,21 +266,21 @@ export function FixedCostForm({
 function DeleteFixedCostForm({ familyId, recurringId }: { familyId: string; recurringId: string }) {
   const [state, action, pending] = useActionState(deleteRecurringAction, emptyFormState);
   return (
-    <form
-      action={action}
-      onSubmit={(event) => {
-        if (!window.confirm('この固定費を削除しますか?\nこれまでに記録した支出は残ります。')) {
-          event.preventDefault();
-        }
-      }}
-      className="flex flex-col gap-2 border-t border-line pt-4"
-    >
+    <form action={action} className="flex flex-col gap-2 border-t border-line pt-4">
       <input type="hidden" name="familyId" value={familyId} />
       <input type="hidden" name="recurringId" value={recurringId} />
       <FormError message={state.error} />
-      <Button type="submit" variant="danger" size="lg" disabled={pending}>
-        {pending ? '削除中…' : 'この固定費を削除する'}
-      </Button>
+      <ConfirmButton
+        variant="danger-ghost"
+        tone="danger"
+        pending={pending}
+        title="この固定費を削除しますか？"
+        description="これまでに記録した支出は残ります。"
+        confirmLabel="削除する"
+      >
+        <TrashIcon size={18} />
+        {pending ? '削除中…' : 'この固定費を削除'}
+      </ConfirmButton>
     </form>
   );
 }

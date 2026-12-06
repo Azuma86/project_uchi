@@ -7,6 +7,7 @@ import { toMemberViews } from '@/lib/members';
 import { dueDayKey } from '@/lib/money/recurring';
 import { idSchema } from '@/lib/validation/schemas';
 import { AppHeader } from '@/components/nav/app-header';
+import { PageMain } from '@/components/ui/card';
 import { QuickEntry, type QuickEntryInitial } from '@/features/transactions/quick-entry';
 
 export const metadata: Metadata = { title: '記録する' };
@@ -61,8 +62,13 @@ export default async function AddPage({
 
   return (
     <>
-      <AppHeader session={session} title={recurring ? `${recurring.name}を記録` : '支出を記録'} />
-      <main className="mx-auto w-full max-w-xl px-4 py-4">
+      <AppHeader
+        session={session}
+        title={recurring ? `${recurring.name}を記録` : '支出を記録'}
+        closeHref="/home"
+        size="narrow"
+      />
+      <PageMain size="narrow" flushBottom>
         <QuickEntry
           familyId={session.familyId}
           members={members}
@@ -70,9 +76,8 @@ export default async function AddPage({
           todayKey={todayKey}
           initial={initial}
           recurringId={recurring?.id ?? null}
-          cancelHref="/home"
         />
-      </main>
+      </PageMain>
     </>
   );
 }

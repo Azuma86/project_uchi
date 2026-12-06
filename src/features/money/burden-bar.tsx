@@ -2,12 +2,15 @@ import { burdenPercent } from '@/lib/money/balance';
 import { formatYen } from '@/lib/format';
 import { colorClass, type MemberView } from '@/lib/members';
 import { MemberDot } from '@/components/ui/member-dot';
+import { Yen } from '@/components/ui/yen';
+import { cn } from '@/lib/cn';
 
 /**
  * ふたりの負担のバランス (横棒)。
  *
  * 「どちらが多い・少ない」と評価する言葉は出さない。金額と割合だけを並べて、
  * 話し合いの材料にしてもらう (責めない見せ方)。
+ * 棒は 2 人分を少しすき間をあけて並べ、左右の金額の表示と位置をそろえる。
  */
 export function BurdenBar({
   members,
@@ -24,40 +27,41 @@ export function BurdenBar({
   const percents = firstPercent === null ? [null, null] : [firstPercent, 100 - firstPercent];
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <div
-        className="flex h-3 w-full overflow-hidden rounded-full bg-surface-muted"
+        className="flex h-2.5 w-full gap-[3px] overflow-hidden rounded-full bg-surface-muted"
         role="img"
         aria-label={shown
           .map((m, i) => `${m.label} ${formatYen(burdenByMember[m.userId] ?? 0)} (${percents[i] ?? 0}%)`)
           .join('、')}
       >
         {total > 0
-          ? shown.map((member, i) => (
-              <span
-                key={member.userId}
-                className={colorClass(member.color).solid}
-                style={{ width: `${percents[i] ?? 0}%` }}
-              />
-            ))
+          ? shown.map((member, i) =>
+              (percents[i] ?? 0) > 0 ? (
+                <span
+                  key={member.userId}
+                  className={cn('h-full rounded-full', colorClass(member.color).solid)}
+                  style={{ width: `${percents[i] ?? 0}%` }}
+                />
+              ) : null,
+            )
           : null}
       </div>
-      <div className="flex justify-between gap-3 text-sm">
+      <div className="flex justify-between gap-3">
         {shown.map((member, i) => (
           <div
             key={member.userId}
-            className={i === 1 ? 'flex flex-col items-end text-right' : 'flex flex-col'}
+            className={cn('flex min-w-0 flex-col gap-0.5', i === 1 && 'items-end text-right')}
           >
-            <span className="flex items-center gap-1.5 text-ink-soft">
+            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-soft">
               {i === 0 ? <MemberDot color={member.color} /> : null}
-              {member.label}
+              <span className="truncate">{member.label}</span>
               {i === 1 ? <MemberDot color={member.color} /> : null}
             </span>
-            <span className="tabular font-semibold text-ink">
-              {formatYen(burdenByMember[member.userId] ?? 0)}
-              {percents[i] !== null ? (
-                <span className="ml-1 text-xs font-medium text-ink-faint">{percents[i]}%</span>
-              ) : null}
+            <span className="flex items-baseline gap-1.5">
+              {i === 1 && percents[i] !== null ? <Percent value={percents[i]!} /> : null}
+              <Yen value={burdenByMember[member.userId] ?? 0} className="text-lg font-bold text-ink" />
+              {i === 0 && percents[i] !== null ? <Percent value={percents[i]!} /> : null}
             </span>
           </div>
         ))}
@@ -67,4 +71,8 @@ export function BurdenBar({
       </div>
     </div>
   );
+}
+
+function Percent({ value }: { value: number }) {
+  return <span className="tabular text-xs font-semibold text-ink-faint">{value}%</span>;
 }

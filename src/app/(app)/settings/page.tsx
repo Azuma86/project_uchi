@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { requireSession } from '@/lib/auth/session';
 import { getHousehold } from '@/lib/data/household';
 import { getActiveInviteCode } from '@/lib/data/families';
@@ -8,7 +7,8 @@ import { formatJstDate } from '@/lib/datetime';
 import { toMemberViews } from '@/lib/members';
 import { CATEGORY_IDS, PAIR_MAX_MEMBERS } from '@/lib/types';
 import { AppHeader } from '@/components/nav/app-header';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card, CardLink, PageMain, SectionHeader } from '@/components/ui/card';
+import { ChevronRightIcon, TagIcon } from '@/components/ui/icons';
 import { Avatar } from '@/components/ui/avatar';
 import { MemberDot, SplitDot } from '@/components/ui/member-dot';
 import { SignOutButton } from '@/features/auth/sign-out-button';
@@ -33,88 +33,113 @@ export default async function SettingsPage() {
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
 
+  const self = members.find((member) => member.isSelf);
+
   return (
     <>
-      <AppHeader session={session} title="設定" />
-      <main className="mx-auto w-full max-w-2xl px-4 py-4">
-        <div className="flex flex-col gap-4 pb-6">
-          <Card>
-            <CardHeader title="ふたり" />
-            <ul className="divide-y divide-line">
-              {household.members.map((member) => (
-                <li key={member.userId} className="flex items-center gap-3 px-4 py-3">
-                  <Avatar
-                    displayName={member.displayName}
-                    photoUrl={member.photoUrl}
-                    color={member.color}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 truncate text-[15px] font-medium text-ink">
-                      {member.displayName}
-                      {member.userId === session.userId ? (
-                        <span className="text-xs text-ink-faint">(あなた)</span>
-                      ) : null}
-                    </p>
-                    <p className="truncate text-xs text-ink-faint">
-                      {formatJstDate(member.joinedAt)} に参加
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {!hasPartner ? (
-              <div className="border-t border-line p-4">
-                <p className="mb-3 text-sm font-medium text-ink">パートナーを招待する</p>
-                <InviteCodeCard
-                  familyId={session.familyId}
-                  code={inviteCode?.code ?? null}
-                  expiresAt={inviteCode?.expiresAt ?? null}
-                />
-              </div>
-            ) : null}
-          </Card>
-
-          <Link
-            href="/settings/categories"
-            className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-4 transition-colors hover:bg-surface-muted"
-          >
+      <AppHeader session={session} title="設定" size="narrow" showAccount={false} />
+      <PageMain size="narrow">
+        <div className="flex flex-col gap-6">
+          {/* 自分 */}
+          <Card className="flex items-center gap-4 p-5">
+            <Avatar
+              displayName={session.displayName}
+              photoUrl={session.photoUrl}
+              color={self?.color ?? null}
+              size="xl"
+            />
             <div className="min-w-0 flex-1">
-              <p className="text-[15px] font-semibold text-ink">カテゴリの担当</p>
-              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
-                {members.map((member) => (
-                  <span key={member.userId} className="flex items-center gap-1">
-                    <MemberDot color={member.color} />
-                    {member.label} {counts.get(member.userId) ?? 0}
-                  </span>
+              <p className="truncate text-lg font-bold text-ink">{session.displayName}</p>
+              <p className="truncate text-sm text-ink-faint">{session.email ?? 'メールアドレス未設定'}</p>
+            </div>
+          </Card>
+
+          <section>
+            <SectionHeader title="ふたり" />
+            <Card className="overflow-hidden">
+              <ul className="divide-y divide-line/70">
+                {household.members.map((member) => (
+                  <li key={member.userId} className="flex items-center gap-3 px-4 py-3">
+                    <Avatar
+                      displayName={member.displayName}
+                      photoUrl={member.photoUrl}
+                      color={member.color}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-2 truncate text-[15px] font-semibold text-ink">
+                        {member.displayName}
+                        {member.userId === session.userId ? (
+                          <span className="text-xs font-semibold text-ink-faint">あなた</span>
+                        ) : null}
+                      </p>
+                      <p className="truncate text-xs text-ink-faint">
+                        {formatJstDate(member.joinedAt)} に参加
+                      </p>
+                    </div>
+                    <MemberDot color={member.color} size="lg" />
+                  </li>
                 ))}
-                <span className="flex items-center gap-1">
-                  <SplitDot />
-                  折半 {counts.get('split') ?? 0}
-                </span>
-              </p>
-            </div>
-            <span className="text-sm font-medium text-brand">変更 ›</span>
-          </Link>
+              </ul>
+              {!hasPartner ? (
+                <div className="border-t border-line/70 p-4">
+                  <p className="mb-3 text-sm font-bold text-ink">パートナーを招待する</p>
+                  <InviteCodeCard
+                    familyId={session.familyId}
+                    code={inviteCode?.code ?? null}
+                    expiresAt={inviteCode?.expiresAt ?? null}
+                  />
+                </div>
+              ) : null}
+            </Card>
+          </section>
 
-          <Card>
-            <CardHeader title="プロフィール" />
-            <ProfileForm displayName={session.displayName} />
-          </Card>
+          <section>
+            <SectionHeader title="分け方" />
+            <CardLink href="/settings/categories" className="px-4 py-4">
+              <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                <TagIcon size={20} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold text-ink">カテゴリの担当</p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-ink-soft">
+                  {members.map((member) => (
+                    <span key={member.userId} className="flex items-center gap-1">
+                      <MemberDot color={member.color} size="sm" />
+                      {member.label} {counts.get(member.userId) ?? 0}
+                    </span>
+                  ))}
+                  <span className="flex items-center gap-1">
+                    <SplitDot size="sm" />
+                    折半 {counts.get('split') ?? 0}
+                  </span>
+                </p>
+              </div>
+              <ChevronRightIcon size={20} className="text-ink-faint" />
+              </div>
+            </CardLink>
+          </section>
 
-          <Card>
-            <CardHeader title="アカウント" />
-            <div className="flex flex-col gap-2 p-4">
-              <p className="text-sm text-ink-soft">{session.email ?? 'メールアドレス未設定'}</p>
+          <section>
+            <SectionHeader title="プロフィール" />
+            <Card>
+              <ProfileForm displayName={session.displayName} />
+            </Card>
+          </section>
+
+          <section>
+            <SectionHeader title="アカウント" />
+            <Card className="flex flex-col gap-2 p-4">
               <SignOutButton size="lg" />
-            </div>
-            <LeaveFamilyForm familyId={session.familyId} />
-          </Card>
+              <LeaveFamilyForm familyId={session.familyId} />
+            </Card>
+          </section>
 
           <p className="text-center text-xs text-ink-faint">
             {APP_NAME} — {APP_TAGLINE}
           </p>
         </div>
-      </main>
+      </PageMain>
     </>
   );
 }

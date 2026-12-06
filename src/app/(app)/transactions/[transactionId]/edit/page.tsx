@@ -9,6 +9,7 @@ import { toMemberViews } from '@/lib/members';
 import { canModifyTransaction } from '@/lib/permissions';
 import { idSchema } from '@/lib/validation/schemas';
 import { AppHeader } from '@/components/nav/app-header';
+import { PageMain } from '@/components/ui/card';
 import { QuickEntry } from '@/features/transactions/quick-entry';
 
 export const metadata: Metadata = { title: '記録を編集' };
@@ -42,8 +43,13 @@ export default async function EditTransactionPage({
 
   return (
     <>
-      <AppHeader session={session} title="記録を編集" />
-      <main className="mx-auto w-full max-w-xl px-4 py-4">
+      <AppHeader
+        session={session}
+        title="記録を編集"
+        closeHref={`/transactions/${transaction.id}`}
+        size="narrow"
+      />
+      <PageMain size="narrow" flushBottom>
         <QuickEntry
           familyId={session.familyId}
           members={toMemberViews(household.members, session.userId)}
@@ -60,9 +66,8 @@ export default async function EditTransactionPage({
             receiptStoragePath: transaction.receiptStoragePath,
             receiptUrl,
           }}
-          cancelHref={`/transactions/${transaction.id}`}
         />
-      </main>
+      </PageMain>
     </>
   );
 }

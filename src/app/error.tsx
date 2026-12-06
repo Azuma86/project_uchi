@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { AlertIcon } from '@/components/ui/icons';
 
 /**
  * 予期しないエラーの表示。
@@ -20,24 +21,24 @@ export default function GlobalError({
   }, [error]);
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-      <p className="text-4xl" aria-hidden>
-        ⚠️
-      </p>
-      <h1 className="text-lg font-bold text-ink">問題が発生しました</h1>
-      <p className="text-sm text-ink-soft">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center gap-3 px-6 text-center">
+      <span
+        aria-hidden
+        className="mb-2 flex h-16 w-16 items-center justify-center rounded-3xl bg-warn-soft text-warn"
+      >
+        <AlertIcon size={30} />
+      </span>
+      <h1 className="text-xl font-extrabold text-ink">問題が発生しました</h1>
+      <p className="text-sm leading-relaxed text-ink-soft">
         時間をおいて再度お試しください。
         {error.digest ? (
-          <>
-            <br />
-            <span className="text-xs text-ink-faint">エラーID: {error.digest}</span>
-          </>
+          <span className="mt-1 block text-xs text-ink-faint">エラーID: {error.digest}</span>
         ) : null}
       </p>
       <button
         type="button"
         onClick={reset}
-        className="inline-flex min-h-[44px] items-center rounded-xl bg-brand px-5 font-medium text-white"
+        className="pressable mt-3 inline-flex min-h-[48px] items-center rounded-2xl bg-brand px-6 font-semibold text-white shadow-brand"
       >
         再試行する
       </button>

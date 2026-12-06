@@ -108,7 +108,7 @@ export async function createTransactionAction(
 
   revalidateMoneyPages();
   // 続けて記録しやすいよう、ホームに戻って「記録しました」を出す
-  redirect('/home?saved=1');
+  redirect('/home?done=saved');
 }
 
 export async function updateTransactionAction(
@@ -143,7 +143,7 @@ export async function updateTransactionAction(
   }
 
   revalidateMoneyPages();
-  redirect(`/transactions/${transactionId}`);
+  redirect(`/transactions/${transactionId}?done=updated`);
 }
 
 /**
@@ -214,5 +214,5 @@ export async function deleteTransactionAction(
   }
 
   revalidateMoneyPages();
-  redirect('/transactions');
+  redirect('/transactions?done=deleted');
 }

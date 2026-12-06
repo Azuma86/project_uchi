@@ -8,7 +8,10 @@ import {
 } from '@/features/family/actions';
 import { emptyFormState } from '@/lib/form-state';
 import { Button } from '@/components/ui/button';
+import { ConfirmButton } from '@/components/ui/confirm-button';
 import { Field, FormError, FormSuccess, TextInput } from '@/components/ui/field';
+import { CheckIcon, CopyIcon } from '@/components/ui/icons';
+import { cn } from '@/lib/cn';
 import { formatJstDate } from '@/lib/datetime';
 
 /** 表示名の変更 */
@@ -29,7 +32,7 @@ export function ProfileForm({ displayName }: { displayName: string }) {
           onChange={(e) => setValue(e.target.value)}
         />
       </Field>
-      <Button type="submit" disabled={pending} className="self-start">
+      <Button type="submit" pending={pending} className="self-start">
         {pending ? '保存中…' : '保存する'}
       </Button>
     </form>
@@ -70,13 +73,23 @@ export function InviteCodeCard({
           <button
             type="button"
             onClick={copy}
-            className="rounded-xl border border-dashed border-brand/50 bg-brand-soft px-4 py-4 text-center"
+            className="pressable group flex items-center gap-3 rounded-2xl border-2 border-dashed border-brand/35 bg-brand-soft/70 px-4 py-4 text-left hover:bg-brand-soft"
           >
-            <span className="tabular block text-2xl font-bold tracking-[0.25em] text-brand-dark">
-              {currentCode}
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold text-brand-dark/80">招待コード</span>
+              <span className="tabular block text-2xl font-extrabold tracking-[0.2em] text-brand-dark">
+                {currentCode}
+              </span>
             </span>
-            <span className="mt-1 block text-xs text-brand-dark/80">
-              {copied ? 'コピーしました' : 'タップしてコピー'}
+            <span
+              className={cn(
+                'flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold',
+                copied ? 'bg-accent text-white' : 'bg-surface text-brand-dark shadow-card',
+              )}
+              aria-live="polite"
+            >
+              {copied ? <CheckIcon size={14} strokeWidth={2.6} /> : <CopyIcon size={14} />}
+              {copied ? 'コピーしました' : 'コピー'}
             </span>
           </button>
           {expiresAt && !state.data ? (
@@ -91,8 +104,8 @@ export function InviteCodeCard({
 
       <form action={action}>
         <input type="hidden" name="familyId" value={familyId} />
-        <Button type="submit" variant="secondary" disabled={pending}>
-          {pending ? '発行中…' : currentCode ? '招待コードを発行し直す' : '招待コードを発行する'}
+        <Button type="submit" variant={currentCode ? 'secondary' : 'primary'} size="sm" pending={pending}>
+          {pending ? '発行中…' : currentCode ? 'コードを発行し直す' : '招待コードを発行する'}
         </Button>
       </form>
       <p className="text-xs leading-relaxed text-ink-faint">
@@ -107,24 +120,19 @@ export function InviteCodeCard({
 export function LeaveFamilyForm({ familyId }: { familyId: string }) {
   const [state, action, pending] = useActionState(leaveFamilyAction, emptyFormState);
   return (
-    <form
-      action={action}
-      onSubmit={(event) => {
-        if (
-          !window.confirm(
-            'ペアから抜けますか?\nこれまでの記録はパートナーの画面に残ります。もう一度使うには招待コードが必要です。',
-          )
-        ) {
-          event.preventDefault();
-        }
-      }}
-      className="flex flex-col gap-2 p-4"
-    >
+    <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="familyId" value={familyId} />
       <FormError message={state.error} />
-      <Button type="submit" variant="danger" size="lg" disabled={pending}>
+      <ConfirmButton
+        variant="danger-ghost"
+        tone="danger"
+        pending={pending}
+        title="ペアから抜けますか？"
+        description={'これまでの記録はパートナーの画面に残ります。\nもう一度使うには招待コードが必要です。'}
+        confirmLabel="ペアから抜ける"
+      >
         {pending ? '処理中…' : 'ペアから抜ける'}
-      </Button>
+      </ConfirmButton>
     </form>
   );
 }
