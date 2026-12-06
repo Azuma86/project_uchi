@@ -30,6 +30,10 @@ A PWA for couples to manage shared money: who bears which category, advances and
 - README.md is about 2,100 lines: never read it whole. Run `grep -n '^## ' README.md`, then read only the section you need with offset/limit.
 - `docs/gcp-learning.md` holds GCP learning notes; read it only when asked.
 - Use `npm ls` (e.g. `npm ls next`) instead of reading `package-lock.json`, which is denied, like `.next/` and `*.tsbuildinfo`.
+- Read narrowly: find the place with `grep -n`, then read only that range. Never `cat` several whole files in one command; to understand code spread over more than about three files, ask the Explore subagent and keep only its conclusions.
+- Change an existing file with Edit (small old/new text), not by rewriting it with Write, a heredoc or a script: a rewrite puts the whole file into the context again.
+- Screenshots: use `node scripts/screenshot.mjs <outDir> <width> <path...>` with an outDir in the scratchpad (with `npm run dev:local` running; viewport at DPR 1 by default, options in the file header) instead of writing a new script, and never view the same image twice. For a review of several screens, pass the image paths to `ui-ux-reviewer` instead of viewing them in the main thread.
+- When a unit of work is done (committed, PR opened) and the next task is unrelated, suggest `/clear` or `/handoff` instead of continuing in the same session.
 
 ## On-demand docs
 - `docs/couple-money-design.md`: product rules (splitting, advances, settlement, fixed costs, data model, MVP scope). Read the relevant section before changing behavior.
