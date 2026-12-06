@@ -32,11 +32,14 @@ export function BottomNav() {
           {NAV_ITEMS.map((item) => {
             const active = isActivePath(pathname, item.href);
             if (item.primary) {
+              // 自分の記録を見ているときは、自分だけの記録として開く
+              // (ふたりの記録にしてしまい、相手に見えるのを防ぐ)
+              const isMine = isActivePath(pathname, '/me');
               return (
                 <li key={item.href} className="flex flex-1 justify-center">
                   <Link
-                    href={item.href}
-                    aria-label="支出を記録する"
+                    href={isMine ? '/add?scope=me' : item.href}
+                    aria-label={isMine ? '自分だけの支出を記録する' : '支出を記録する'}
                     className="pressable -mt-5 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-brand text-white shadow-brand ring-[5px] ring-canvas active:bg-brand-dark"
                   >
                     {item.icon}

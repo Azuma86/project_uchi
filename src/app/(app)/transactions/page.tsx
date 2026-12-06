@@ -9,21 +9,20 @@ import {
   currentJstMonthKey,
   formatJstDateWithWeekday,
   formatJstMonth,
+  groupByJstDay,
   isValidMonthKey,
-  jstDayKey,
   shiftMonthKey,
   todayJstDayKey,
 } from '@/lib/datetime';
 import { toMemberViews } from '@/lib/members';
-import { CATEGORY_LABEL, type Transaction } from '@/lib/types';
 import { AppHeader } from '@/components/nav/app-header';
-import { Card, EmptyState, PageMain, SectionHeader } from '@/components/ui/card';
-import { CategoryIcon } from '@/components/ui/category-icon';
+import { Card, EmptyState, PageMain } from '@/components/ui/card';
 import { ChartIcon, ReceiptIcon } from '@/components/ui/icons';
 import { MonthSwitcher } from '@/components/ui/month-switcher';
 import { Yen } from '@/components/ui/yen';
 import { ButtonLink } from '@/components/ui/button';
 import { BurdenBar } from '@/features/money/burden-bar';
+import { CategoryBreakdown } from '@/features/money/category-breakdown';
 import { TransactionRow } from '@/features/transactions/transaction-row';
 import { cn } from '@/lib/cn';
 
@@ -74,7 +73,7 @@ export default async function TransactionsPage({
     if (filter === 'open') return tx.settleStatus === 'open';
     return true;
   });
-  const byDay = groupByDay(filtered);
+  const byDay = groupByJstDay(filtered);
   const monthLabel = formatJstMonth(`${monthKey}-01T00:00:00+09:00`);
 
   const buildHref = (next: { month?: string; filter?: Filter }) => {
@@ -121,42 +120,7 @@ export default async function TransactionsPage({
             </Card>
           </div>
 
-          {summary.byCategory.length > 0 ? (
-            <section>
-              <SectionHeader title="カテゴリ別" />
-              <Card>
-                <ul className="flex flex-col gap-3.5 p-4">
-                  {summary.byCategory.map((row) => {
-                    const ratio = summary.total > 0 ? row.total / summary.total : 0;
-                    return (
-                      <li key={row.categoryId} className="flex items-center gap-3">
-                        <CategoryIcon categoryId={row.categoryId} size="sm" />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="truncate text-sm font-semibold text-ink">
-                              {CATEGORY_LABEL[row.categoryId]}
-                            </span>
-                            <span className="flex items-baseline gap-2">
-                              <span className="tabular text-xs text-ink-faint">
-                                {Math.round(ratio * 100)}%
-                              </span>
-                              <Yen value={row.total} className="text-sm font-bold text-ink" />
-                            </span>
-                          </div>
-                          <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-muted">
-                            <span
-                              className="block h-full rounded-full bg-ink-soft/45"
-                              style={{ width: `${Math.max(3, Math.round(ratio * 100))}%` }}
-                            />
-                          </span>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Card>
-            </section>
-          ) : null}
+          <CategoryBreakdown rows={summary.byCategory} total={summary.total} />
 
           <section className="flex flex-col gap-4">
             {/* 絞り込み */}
@@ -220,16 +184,4 @@ export default async function TransactionsPage({
       </PageMain>
     </>
   );
-}
-
-/** 日付キーごとにまとめる (記録はすでに新しい順に並んでいる) */
-function groupByDay(transactions: Transaction[]): [string, Transaction[]][] {
-  const map = new Map<string, Transaction[]>();
-  for (const tx of transactions) {
-    const key = jstDayKey(tx.date);
-    const list = map.get(key);
-    if (list) list.push(tx);
-    else map.set(key, [tx]);
-  }
-  return [...map.entries()];
 }

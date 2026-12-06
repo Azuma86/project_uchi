@@ -86,6 +86,6 @@ export function isFocusRoute(pathname: string): boolean {
   return (
     pathname === '/add' ||
     pathname === '/fixed-costs/new' ||
-    /^\/(transactions|fixed-costs)\/[^/]+\/edit$/.test(pathname)
+    /^\/(transactions|fixed-costs|me)\/[^/]+\/edit$/.test(pathname)
   );
 }

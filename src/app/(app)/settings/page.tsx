@@ -8,7 +8,7 @@ import { toMemberViews } from '@/lib/members';
 import { PAIR_MAX_MEMBERS } from '@/lib/types';
 import { AppHeader } from '@/components/nav/app-header';
 import { Card, CardLink, PageMain, SectionHeader } from '@/components/ui/card';
-import { ChevronRightIcon, TagIcon } from '@/components/ui/icons';
+import { ChevronRightIcon, LockIcon, TagIcon } from '@/components/ui/icons';
 import { Avatar } from '@/components/ui/avatar';
 import { MemberDot, SplitDot } from '@/components/ui/member-dot';
 import { SignOutButton } from '@/features/auth/sign-out-button';
@@ -116,6 +116,27 @@ export default async function SettingsPage() {
                 </p>
               </div>
               <ChevronRightIcon size={20} className="text-ink-faint" />
+              </div>
+            </CardLink>
+          </section>
+
+          <section>
+            <SectionHeader title="自分だけ" />
+            <CardLink href="/me" className="px-4 py-4">
+              <div className="flex items-center gap-3">
+                <span
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-ink-soft"
+                  aria-hidden
+                >
+                  <LockIcon size={20} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-semibold text-ink">自分の記録</p>
+                  <p className="mt-1 text-xs text-ink-faint">
+                    自分だけの支出とふたりの負担。あなたにだけ見えます
+                  </p>
+                </div>
+                <ChevronRightIcon size={20} className="text-ink-faint" />
               </div>
             </CardLink>
           </section>

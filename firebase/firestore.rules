@@ -64,6 +64,13 @@ service cloud.firestore {
       allow get: if isSignedIn() && uid() == userId;
       allow list: if false;
       allow create, update, delete: if false;
+
+      // 自分だけの記録。相手 (同じペアのメンバー) にも見せない。
+      // 書き込みはサーバー (Admin SDK) 経由のみ。
+      match /personalExpenses/{expenseId} {
+        allow read: if isSignedIn() && uid() == userId;
+        allow write: if false;
+      }
     }
 
     // -------------------------------------------------------------------------

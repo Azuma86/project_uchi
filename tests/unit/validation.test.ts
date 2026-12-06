@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   idSchema,
   inviteCodeSchema,
+  personalExpenseFormSchema,
+  updatePersonalExpenseSchema,
   recurringFormSchema,
   storagePathSchema,
   transactionFormSchema,
@@ -89,6 +91,39 @@ describe('支出の記録', () => {
 
   it('日付の形式が違うと拒否する', () => {
     expect(transactionFormSchema.safeParse({ ...valid, date: '2026/12/06' }).success).toBe(false);
+  });
+});
+
+describe('自分だけの記録', () => {
+  const valid = { date: '2026-12-06', amount: 1650, categoryId: 'education', memo: '技術書' };
+
+  it('正しい入力を受け付け、メモは省略できる', () => {
+    expect(personalExpenseFormSchema.safeParse(valid).success).toBe(true);
+    const result = personalExpenseFormSchema.safeParse({ ...valid, memo: undefined });
+    expect(result.success && result.data.memo).toBe('');
+  });
+
+  it('金額・カテゴリ・日付はふたりの記録と同じ規則で拒否する', () => {
+    expect(personalExpenseFormSchema.safeParse({ ...valid, amount: 0 }).success).toBe(false);
+    expect(personalExpenseFormSchema.safeParse({ ...valid, amount: 10.5 }).success).toBe(false);
+    expect(personalExpenseFormSchema.safeParse({ ...valid, categoryId: 'casino' }).success).toBe(false);
+    expect(personalExpenseFormSchema.safeParse({ ...valid, date: '2026/12/06' }).success).toBe(false);
+    expect(personalExpenseFormSchema.safeParse({ ...valid, memo: 'あ'.repeat(101) }).success).toBe(false);
+  });
+
+  it('持ち主の userId はフォームから受け取らない (余計なキーは捨てる)', () => {
+    const result = personalExpenseFormSchema.safeParse({ ...valid, userId: 'someone-else' });
+    expect(result.success).toBe(true);
+    expect(result.success && 'userId' in result.data).toBe(false);
+  });
+
+  it('編集する記録の ID は形式を検証する', () => {
+    expect(
+      updatePersonalExpenseSchema.safeParse({ expenseId: '../users/x', expense: valid }).success,
+    ).toBe(false);
+    expect(updatePersonalExpenseSchema.safeParse({ expenseId: 'abc_123', expense: valid }).success).toBe(
+      true,
+    );
   });
 });
 

@@ -8,6 +8,15 @@
         { "fieldPath": "yearMonth", "order": "ASCENDING" },
         { "fieldPath": "date", "order": "DESCENDING" }
       ]
+    },
+    {
+      "//": "自分だけの記録の月ごとの一覧 (yearMonth で絞って日付の新しい順)",
+      "collectionGroup": "personalExpenses",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "yearMonth", "order": "ASCENDING" },
+        { "fieldPath": "date", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

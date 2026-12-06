@@ -117,6 +117,32 @@ export const transactionIdSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
+// 自分だけの記録
+//
+// 持ち主の userId はフォームから受け取らない (サーバーのセッションから決める)。
+// ---------------------------------------------------------------------------
+
+export const personalExpenseFormSchema = z.object({
+  date: dateOnly,
+  amount: yenAmount,
+  categoryId: categoryIdSchema,
+  memo: trimmed(100).optional().default(''),
+});
+
+export const createPersonalExpenseSchema = z.object({
+  expense: personalExpenseFormSchema,
+});
+
+export const updatePersonalExpenseSchema = z.object({
+  expenseId: idSchema,
+  expense: personalExpenseFormSchema,
+});
+
+export const personalExpenseIdSchema = z.object({
+  expenseId: idSchema,
+});
+
+// ---------------------------------------------------------------------------
 // 固定費
 // ---------------------------------------------------------------------------
 

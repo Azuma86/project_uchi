@@ -130,6 +130,13 @@ beforeEach(async () => {
     });
 
     await setDoc(doc(db, 'users', ME), { displayName: 'たろう', familyIds: [PAIR_A] });
+    await setDoc(doc(db, 'users', ME, 'personalExpenses', 'pe1'), {
+      amount: 1650,
+      categoryId: 'education',
+      memo: '技術書',
+      yearMonth: '2026-12',
+      date: now,
+    });
     await setDoc(doc(db, 'inviteCodes', 'ABCD234XYZ'), { familyId: PAIR_A });
   });
 });
@@ -255,6 +262,36 @@ describe('ユーザーと招待コード', () => {
   it('招待コードは誰も読めない (総当たりでペアを探せないように)', async () => {
     await assertFails(getDoc(doc(ctx(ME), 'inviteCodes', 'ABCD234XYZ')));
     await assertFails(getDocs(collection(ctx(OUTSIDER), 'inviteCodes')));
+  });
+});
+
+describe('自分だけの記録', () => {
+  it('本人は 1 件ずつ・一覧で読める', async () => {
+    await assertSucceeds(getDoc(doc(ctx(ME), 'users', ME, 'personalExpenses', 'pe1')));
+    await assertSucceeds(getDocs(collection(ctx(ME), 'users', ME, 'personalExpenses')));
+  });
+
+  it('同じペアの相手にも見えない', async () => {
+    await assertFails(getDoc(doc(ctx(PARTNER), 'users', ME, 'personalExpenses', 'pe1')));
+    await assertFails(getDocs(collection(ctx(PARTNER), 'users', ME, 'personalExpenses')));
+  });
+
+  it('ペアの外の人と未ログインは読めない', async () => {
+    await assertFails(getDoc(doc(ctx(OUTSIDER), 'users', ME, 'personalExpenses', 'pe1')));
+    await assertFails(getDocs(collection(anon(), 'users', ME, 'personalExpenses')));
+  });
+
+  it('本人もクライアントからは書けない (作成・変更・削除)', async () => {
+    const own = collection(ctx(ME), 'users', ME, 'personalExpenses');
+    await assertFails(addDoc(own, { amount: 100, categoryId: 'other', yearMonth: '2026-12' }));
+    await assertFails(updateDoc(doc(own, 'pe1'), { amount: 1 }));
+    await assertFails(deleteDoc(doc(own, 'pe1')));
+  });
+
+  it('相手の場所に書き込むこともできない', async () => {
+    await assertFails(
+      setDoc(doc(ctx(PARTNER), 'users', ME, 'personalExpenses', 'x'), { amount: 100 }),
+    );
   });
 });
 
