@@ -21,7 +21,7 @@ import { BackspaceIcon, ChevronDownIcon, CloseIcon, SwapIcon } from '@/component
 import { MemberDot, SplitDot } from '@/components/ui/member-dot';
 import { Yen } from '@/components/ui/yen';
 import { cn } from '@/lib/cn';
-import { pickableCategoryIds } from '@/lib/categories';
+import { breakableCategoryLabel, pickableCategoryIds } from '@/lib/categories';
 
 /**
  * 支出の記録画面 (新規・編集で共通)。
@@ -270,7 +270,7 @@ export function QuickEntry({
                 <span className="text-xl leading-none" aria-hidden>
                   {CATEGORY_EMOJI[id]}
                 </span>
-                <span>{CATEGORY_LABEL[id]}</span>
+                <span className="[word-break:keep-all]">{breakableCategoryLabel(id)}</span>
                 {partner ? (
                   <span className="absolute right-1.5 top-1.5">
                     {rule.type === 'split' ? (

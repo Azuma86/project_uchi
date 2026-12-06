@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeVisibleCategoryIds, pickableCategoryIds } from '@/lib/categories';
+import {
+  breakableCategoryLabel,
+  normalizeVisibleCategoryIds,
+  pickableCategoryIds,
+} from '@/lib/categories';
 import { CATEGORY_IDS, CATEGORY_EMOJI, CATEGORY_LABEL, DEFAULT_VISIBLE_CATEGORY_IDS } from '@/lib/types';
 
 describe('カテゴリの一覧', () => {
@@ -48,5 +52,12 @@ describe('記録画面に並べるカテゴリ', () => {
 
   it('編集中の記録のカテゴリが非表示でも、元の順の位置に並べる', () => {
     expect(pickableCategoryIds(visible, 'rent')).toEqual(['food', 'rent', 'travel', 'other']);
+  });
+});
+
+describe('狭い枠に出すカテゴリ名', () => {
+  it('「・」の後ろにだけ折り返せる位置を入れる', () => {
+    expect(breakableCategoryLabel('dining')).toBe('外食・​デート');
+    expect(breakableCategoryLabel('food')).toBe('食費');
   });
 });

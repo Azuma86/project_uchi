@@ -12,12 +12,7 @@ import { MemberDot, SplitDot } from '@/components/ui/member-dot';
 import { CategoryIcon } from '@/components/ui/category-icon';
 import { InfoIcon, PlusIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/cn';
-
-/** 「外食・デート」が「デ／ート」で切れないよう、「・」の後ろでだけ折り返せるようにする */
-function breakableLabel(id: CategoryId) {
-  return CATEGORY_LABEL[id].replace(/・/g, '・​');
-}
-
+import { breakableCategoryLabel } from '@/lib/categories';
 /**
  * カテゴリごとの担当と、記録画面に出すカテゴリを決めるフォーム。
  * 担当の値は「担当者の UID」または 'split' (折半)。
@@ -122,7 +117,7 @@ export function CategoryRulesForm({
                 <span className={cn('flex min-w-0 flex-1 items-center gap-3', !shown && 'opacity-40')}>
                   <CategoryIcon categoryId={id} size="sm" />
                   <span className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-ink [word-break:keep-all]">
-                    {breakableLabel(id)}
+                    {breakableCategoryLabel(id)}
                   </span>
                 </span>
                 {editing ? (
@@ -193,7 +188,7 @@ export function CategoryRulesForm({
               >
                 <CategoryIcon categoryId={id} size="sm" />
                 <span className="min-w-0 flex-1 leading-tight [word-break:keep-all]">
-                  {breakableLabel(id)}
+                  {breakableCategoryLabel(id)}
                 </span>
                 <PlusIcon size={16} className="shrink-0 text-ink-soft" />
               </button>
