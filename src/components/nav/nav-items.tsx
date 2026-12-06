@@ -5,6 +5,8 @@ export type NavItem = {
   href: string;
   label: string;
   icon: ReactNode;
+  /** 記録ボタン。下部ナビの中央に大きく出す (一番よく使う操作なので親指の届く位置に) */
+  primary?: boolean;
 };
 
 const stroke = {
@@ -28,34 +30,33 @@ export const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
-    href: '/calendar',
-    label: 'カレンダー',
-    icon: (
-      <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden>
-        <rect {...stroke} x="3.5" y="5" width="17" height="15.5" rx="3" />
-        <path {...stroke} d="M3.5 10h17M8 3.5v3M16 3.5v3" />
-      </svg>
-    ),
-  },
-  {
-    href: '/album',
-    label: 'アルバム',
-    icon: (
-      <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden>
-        <rect {...stroke} x="3.5" y="5" width="17" height="14" rx="3" />
-        <circle {...stroke} cx="9" cy="10" r="1.6" />
-        <path {...stroke} d="m4.5 17 4.2-4.2a2 2 0 0 1 2.8 0L16 17.5" />
-        <path {...stroke} d="m14 15 1.8-1.8a2 2 0 0 1 2.8 0l1.9 1.9" />
-      </svg>
-    ),
-  },
-  {
-    href: '/expenses',
-    label: '経費',
+    href: '/transactions',
+    label: '履歴',
     icon: (
       <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden>
         <path {...stroke} d="M6 3.5h12v17l-2.5-1.6-2.5 1.6-3-1.6L7.5 20 6 20.5z" />
         <path {...stroke} d="M9 8.5h6M9 12h6M9 15.5h3" />
+      </svg>
+    ),
+  },
+  {
+    href: '/add',
+    label: '記録',
+    primary: true,
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-7 w-7" aria-hidden>
+        <path {...stroke} strokeWidth={2.2} d="M12 5v14M5 12h14" />
+      </svg>
+    ),
+  },
+  {
+    href: '/fixed-costs',
+    label: '固定費',
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden>
+        <rect {...stroke} x="3.5" y="5" width="17" height="15.5" rx="3" />
+        <path {...stroke} d="M3.5 10h17M8 3.5v3M16 3.5v3" />
+        <path {...stroke} d="m9 15 2 2 4-4" />
       </svg>
     ),
   },

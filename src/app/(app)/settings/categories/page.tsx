@@ -1,0 +1,39 @@
+import type { Metadata } from 'next';
+import { requireSession } from '@/lib/auth/session';
+import { getHousehold } from '@/lib/data/household';
+import { resolveCategoryRule } from '@/lib/money/shares';
+import { toMemberViews } from '@/lib/members';
+import { CATEGORY_IDS, type CategoryId } from '@/lib/types';
+import { AppHeader } from '@/components/nav/app-header';
+import { CategoryRulesForm } from '@/features/family/category-rules-form';
+
+export const metadata: Metadata = { title: 'カテゴリの担当' };
+export const dynamic = 'force-dynamic';
+
+export default async function CategoryRulesPage() {
+  const session = await requireSession();
+  const household = await getHousehold(session.familyId);
+
+  const initialValues = Object.fromEntries(
+    CATEGORY_IDS.map((id) => {
+      const rule = resolveCategoryRule(id, household.rules, household.memberIds);
+      return [id, rule.type === 'split' ? 'split' : rule.userId];
+    }),
+  ) as Record<CategoryId, string>;
+
+  return (
+    <>
+      <AppHeader session={session} title="カテゴリの担当" />
+      <main className="mx-auto w-full max-w-2xl px-4 py-4">
+        <p className="mb-4 text-sm leading-relaxed text-ink-soft">
+          カテゴリごとに、誰が負担するかを決めます。担当でない人が払ったときは、自動で「立替」になり、精算で清算できます。
+        </p>
+        <CategoryRulesForm
+          familyId={session.familyId}
+          members={toMemberViews(household.members, session.userId)}
+          initialValues={initialValues}
+        />
+      </main>
+    </>
+  );
+}

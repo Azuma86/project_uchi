@@ -2,7 +2,7 @@
  * 領収書 OCR の抽象化。
  *
  * 初期版では OCR を行わない (DummyReceiptOcrService)。
- * 将来 Cloud Vision API に差し替えるとき、経費フォーム側のコードを
+ * 将来 Cloud Vision API に差し替えるとき、記録画面側のコードを
  * 変更しなくて済むようにインターフェースだけ先に決めておく。
  */
 

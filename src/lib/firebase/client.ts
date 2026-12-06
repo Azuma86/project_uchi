@@ -41,7 +41,7 @@ export function getFirebaseAuth(config: PublicRuntimeConfig): Auth {
     connectAuthEmulator(auth, `http://${config.emulator.authHost}`, { disableWarnings: true });
   }
 
-  // ログイン状態をタブを閉じても保持する (家族アプリなので毎回のログインは避けたい)
+  // ログイン状態をタブを閉じても保持する (毎日使うアプリなので毎回のログインは避けたい)
   void setPersistence(auth, browserLocalPersistence);
   return auth;
 }

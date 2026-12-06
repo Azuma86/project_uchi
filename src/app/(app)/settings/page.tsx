@@ -1,16 +1,18 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { requireSession } from '@/lib/auth/session';
-import { getActiveInviteCode, listMembers } from '@/lib/data/families';
+import { getHousehold } from '@/lib/data/household';
+import { getActiveInviteCode } from '@/lib/data/families';
+import { resolveCategoryRule } from '@/lib/money/shares';
+import { formatJstDate } from '@/lib/datetime';
+import { toMemberViews } from '@/lib/members';
+import { CATEGORY_IDS, PAIR_MAX_MEMBERS } from '@/lib/types';
 import { AppHeader } from '@/components/nav/app-header';
 import { Card, CardHeader } from '@/components/ui/card';
+import { Avatar } from '@/components/ui/avatar';
+import { MemberDot, SplitDot } from '@/components/ui/member-dot';
 import { SignOutButton } from '@/features/auth/sign-out-button';
-import {
-  FamilySwitcher,
-  InviteCodeCard,
-  LeaveFamilyForm,
-  MemberList,
-  ProfileForm,
-} from '@/features/family/settings-forms';
+import { InviteCodeCard, LeaveFamilyForm, ProfileForm } from '@/features/family/settings-forms';
 import { APP_NAME, APP_TAGLINE } from '@/lib/constants';
 
 export const metadata: Metadata = { title: '設定' };
@@ -18,12 +20,18 @@ export const dynamic = 'force-dynamic';
 
 export default async function SettingsPage() {
   const session = await requireSession();
+  const household = await getHousehold(session.familyId);
+  const hasPartner = household.members.length >= PAIR_MAX_MEMBERS;
+  const inviteCode = hasPartner ? null : await getActiveInviteCode(session.familyId);
+  const members = toMemberViews(household.members, session.userId);
 
-  // 招待コードは管理者だけが取得する (member には見せない)
-  const [members, inviteCode] = await Promise.all([
-    listMembers(session.familyId),
-    session.role === 'admin' ? getActiveInviteCode(session.familyId) : Promise.resolve(null),
-  ]);
+  // 担当の内訳 (あなた 4 / パートナー 5 / 折半 3)
+  const counts = new Map<string, number>();
+  for (const id of CATEGORY_IDS) {
+    const rule = resolveCategoryRule(id, household.rules, household.memberIds);
+    const key = rule.type === 'split' ? 'split' : rule.userId;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
 
   return (
     <>
@@ -31,40 +39,67 @@ export default async function SettingsPage() {
       <main className="mx-auto w-full max-w-2xl px-4 py-4">
         <div className="flex flex-col gap-4 pb-6">
           <Card>
-            <CardHeader title="プロフィール" />
-            <ProfileForm displayName={session.displayName} />
-          </Card>
-
-          <Card>
-            <CardHeader
-              title="メンバー"
-              action={<span className="text-sm text-ink-faint">{members.length}人</span>}
-            />
-            <MemberList familyId={session.familyId} members={members} session={session} />
-            {session.role !== 'admin' ? (
-              <p className="px-4 pb-4 text-xs text-ink-faint">
-                メンバーの追加・削除・権限変更は管理者のみ行えます。
-              </p>
+            <CardHeader title="ふたり" />
+            <ul className="divide-y divide-line">
+              {household.members.map((member) => (
+                <li key={member.userId} className="flex items-center gap-3 px-4 py-3">
+                  <Avatar
+                    displayName={member.displayName}
+                    photoUrl={member.photoUrl}
+                    color={member.color}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-2 truncate text-[15px] font-medium text-ink">
+                      {member.displayName}
+                      {member.userId === session.userId ? (
+                        <span className="text-xs text-ink-faint">(あなた)</span>
+                      ) : null}
+                    </p>
+                    <p className="truncate text-xs text-ink-faint">
+                      {formatJstDate(member.joinedAt)} に参加
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {!hasPartner ? (
+              <div className="border-t border-line p-4">
+                <p className="mb-3 text-sm font-medium text-ink">パートナーを招待する</p>
+                <InviteCodeCard
+                  familyId={session.familyId}
+                  code={inviteCode?.code ?? null}
+                  expiresAt={inviteCode?.expiresAt ?? null}
+                />
+              </div>
             ) : null}
           </Card>
 
-          {session.role === 'admin' ? (
-            <Card>
-              <CardHeader title="招待コード" />
-              <InviteCodeCard
-                familyId={session.familyId}
-                code={inviteCode?.code ?? null}
-                expiresAt={inviteCode?.expiresAt ?? null}
-              />
-            </Card>
-          ) : null}
+          <Link
+            href="/settings/categories"
+            className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-4 transition-colors hover:bg-surface-muted"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-semibold text-ink">カテゴリの担当</p>
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
+                {members.map((member) => (
+                  <span key={member.userId} className="flex items-center gap-1">
+                    <MemberDot color={member.color} />
+                    {member.label} {counts.get(member.userId) ?? 0}
+                  </span>
+                ))}
+                <span className="flex items-center gap-1">
+                  <SplitDot />
+                  折半 {counts.get('split') ?? 0}
+                </span>
+              </p>
+            </div>
+            <span className="text-sm font-medium text-brand">変更 ›</span>
+          </Link>
 
-          {session.families.length > 1 ? (
-            <Card>
-              <CardHeader title="グループの切り替え" />
-              <FamilySwitcher session={session} />
-            </Card>
-          ) : null}
+          <Card>
+            <CardHeader title="プロフィール" />
+            <ProfileForm displayName={session.displayName} />
+          </Card>
 
           <Card>
             <CardHeader title="アカウント" />

@@ -8,7 +8,7 @@
 
 export type AppErrorCode =
   | 'unauthenticated' // ログインしていない
-  | 'forbidden' // 権限がない (別家族 / role 不足)
+  | 'forbidden' // 権限がない (別のペアのデータなど)
   | 'not_found' // 対象が存在しない (IDOR 対策として forbidden と区別せず返す場合もある)
   | 'invalid_input' // バリデーションエラー
   | 'conflict' // 状態が競合 (すでに承認済みなど)

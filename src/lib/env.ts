@@ -77,7 +77,7 @@ export const serverEnv = {
   get gcpProjectId(): string {
     return process.env.GCP_PROJECT_ID ?? process.env.FIREBASE_PROJECT_ID ?? '';
   },
-  /** 写真・領収書を保存する Cloud Storage バケット名 (公開バケットにしないこと) */
+  /** レシートを保存する Cloud Storage バケット名 (公開バケットにしないこと) */
   get storageBucket(): string {
     return required('GCS_BUCKET');
   },

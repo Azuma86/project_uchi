@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { EXPENSE_CATEGORIES, EXPENSE_STATUSES, ROLES } from '@/lib/types';
+import { BURDEN_MODES, CATEGORY_IDS, RECURRING_FREQUENCIES } from '@/lib/types';
 import { ALLOWED_STORED_MIME, MAX_BYTES_BY_KIND } from '@/lib/validation/upload';
 import { isValidDayKey, isValidMonthKey } from '@/lib/datetime';
 
@@ -22,12 +22,10 @@ export const idSchema = z
   // Firestore のドキュメント ID として安全な文字だけ許可 (パス・トラバーサル対策)
   .regex(/^[A-Za-z0-9_-]+$/, 'IDの形式が正しくありません。');
 
-export const roleSchema = z.enum(ROLES as [string, ...string[]]);
-
 // ---------------------------------------------------------------------------
-// グループ (招待・メンバー)
+// ペア (招待・プロフィール)
 //
-// グループ名はユーザーが入力しないので、対応するスキーマも持たない。
+// ペア名はユーザーが入力しないので、対応するスキーマも持たない。
 // ---------------------------------------------------------------------------
 
 export const inviteCodeSchema = z
@@ -41,213 +39,161 @@ export const joinFamilySchema = z.object({
 });
 export type JoinFamilyInput = z.infer<typeof joinFamilySchema>;
 
-export const memberActionSchema = z.object({
-  familyId: idSchema,
-  targetUserId: idSchema,
-});
-
-export const changeRoleSchema = memberActionSchema.extend({
-  role: z.enum(['admin', 'member']),
-});
-
 export const updateProfileSchema = z.object({
   displayName: trimmed(30).min(1, '表示名を入力してください。'),
 });
 
-// ---------------------------------------------------------------------------
-// カレンダー
-// ---------------------------------------------------------------------------
+const categoryIdSchema = z.enum(CATEGORY_IDS, { error: 'カテゴリを選んでください。' });
 
-const dateTimeLocal = z
-  .string()
-  .trim()
-  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, '日時の形式が正しくありません。');
+/**
+ * カテゴリの担当ルール。フォームからは「カテゴリ → 担当者の UID または 'split'」で届く。
+ * 担当者がペアのメンバーかどうかは、Server Action でメンバー一覧と照らし合わせる。
+ */
+export const categoryRuleValueSchema = z.union([z.literal('split'), idSchema]);
+
+export const updateCategoryRulesSchema = z.object({
+  familyId: idSchema,
+  rules: z.partialRecord(categoryIdSchema, categoryRuleValueSchema),
+});
+
+// ---------------------------------------------------------------------------
+// 支出の記録
+// ---------------------------------------------------------------------------
 
 const dateOnly = z
   .string()
   .trim()
   .refine(isValidDayKey, '日付の形式が正しくありません。');
 
-export const eventFormSchema = z
-  .object({
-    title: trimmed(100).min(1, '予定のタイトルを入力してください。'),
-    description: trimmed(2000).optional().default(''),
-    allDay: z.boolean().default(false),
-    /** allDay=false のとき使う (JST の壁掛け時刻) */
-    startAt: dateTimeLocal.optional(),
-    endAt: dateTimeLocal.optional(),
-    /** allDay=true のとき使う */
-    startDate: dateOnly.optional(),
-    endDate: dateOnly.optional(),
-    location: trimmed(200).optional().default(''),
-    assignedUserId: z.string().trim().max(128).optional().default(''),
-  })
-  .superRefine((value, ctx) => {
-    if (value.allDay) {
-      if (!value.startDate) {
-        ctx.addIssue({ code: 'custom', path: ['startDate'], message: '開始日を入力してください。' });
-        return;
-      }
-      const end = value.endDate ?? value.startDate;
-      if (end < value.startDate) {
-        ctx.addIssue({ code: 'custom', path: ['endDate'], message: '終了日は開始日以降にしてください。' });
-      }
-    } else {
-      if (!value.startAt) {
-        ctx.addIssue({ code: 'custom', path: ['startAt'], message: '開始日時を入力してください。' });
-        return;
-      }
-      if (!value.endAt) {
-        ctx.addIssue({ code: 'custom', path: ['endAt'], message: '終了日時を入力してください。' });
-        return;
-      }
-      if (value.endAt < value.startAt) {
-        ctx.addIssue({ code: 'custom', path: ['endAt'], message: '終了日時は開始日時以降にしてください。' });
-      }
-    }
-  });
-export type EventFormInput = z.input<typeof eventFormSchema>;
-
-export const createEventSchema = z.object({
-  familyId: idSchema,
-  event: eventFormSchema,
-});
-
-export const updateEventSchema = z.object({
-  familyId: idSchema,
-  eventId: idSchema,
-  event: eventFormSchema,
-});
-
-export const deleteEventSchema = z.object({
-  familyId: idSchema,
-  eventId: idSchema,
-});
+const yenAmount = z
+  .number({ error: '金額を入力してください。' })
+  .int('金額は1円単位で入力してください。')
+  .min(1, '金額は1円以上で入力してください。')
+  .max(10_000_000, '金額が大きすぎます。');
 
 export const monthKeySchema = z.string().refine(isValidMonthKey, '年月の形式が正しくありません。');
 
-// ---------------------------------------------------------------------------
-// アルバム / 写真
-// ---------------------------------------------------------------------------
-
-export const createAlbumSchema = z.object({
-  familyId: idSchema,
-  name: trimmed(50).min(1, 'アルバム名を入力してください。'),
-  description: trimmed(500).optional().default(''),
-});
-
-export const updateAlbumSchema = z.object({
-  familyId: idSchema,
-  albumId: idSchema,
-  name: trimmed(50).min(1, 'アルバム名を入力してください。'),
-  description: trimmed(500).optional().default(''),
-});
-
-export const deleteAlbumSchema = z.object({
-  familyId: idSchema,
-  albumId: idSchema,
-});
-
-/** 署名付きアップロード URL の発行リクエスト */
-export const uploadTargetSchema = z.object({
-  familyId: idSchema,
-  kind: z.enum(['photo', 'thumbnail', 'receipt']),
-  contentType: z.enum(ALLOWED_STORED_MIME as unknown as [string, ...string[]]),
-  byteSize: z.number().int().positive(),
-}).superRefine((value, ctx) => {
-  const max = MAX_BYTES_BY_KIND[value.kind];
-  if (value.byteSize > max) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['byteSize'],
-      message: `ファイルサイズが大きすぎます (上限 ${Math.round(max / 1024 / 1024)}MB)。`,
-    });
-  }
-});
-export type UploadTargetInput = z.infer<typeof uploadTargetSchema>;
-
 /**
- * アップロード完了後に写真を登録する。
- * storagePath はサーバーが発行したものだけを受け付けたいので、
- * 形式を厳密に検証したうえでサーバー側で家族 ID の一致も確認する。
+ * Cloud Storage のパス。
+ * サーバーが発行したものだけを受け付けたいので形式を厳密に検証し、
+ * さらにサーバー側でペア ID の一致と実物の存在も確認する。
  */
 export const storagePathSchema = z
   .string()
   .regex(
-    /^families\/[A-Za-z0-9_-]{1,128}\/(photos|thumbnails|receipts)\/[0-9a-f-]{36}\.(webp|jpg)$/,
+    /^families\/[A-Za-z0-9_-]{1,128}\/receipts\/[0-9a-f-]{36}\.(webp|jpg)$/,
     '保存先の形式が正しくありません。',
   );
 
-export const finalizePhotoSchema = z.object({
-  familyId: idSchema,
-  albumId: idSchema.nullable().optional(),
-  storagePath: storagePathSchema,
-  thumbnailStoragePath: storagePathSchema.nullable().optional(),
-  caption: trimmed(300).optional().default(''),
-  takenAt: z.string().datetime({ offset: true }).optional(),
-  width: z.number().int().positive().max(20000).nullable().optional(),
-  height: z.number().int().positive().max(20000).nullable().optional(),
+export const transactionFormSchema = z.object({
+  date: dateOnly,
+  amount: yenAmount,
+  categoryId: categoryIdSchema,
+  memo: trimmed(100).optional().default(''),
+  paidBy: idSchema,
+  burdenMode: z.enum(BURDEN_MODES).default('rule'),
+  receiptStoragePath: storagePathSchema.nullable().optional().default(null),
 });
-export type FinalizePhotoInput = z.infer<typeof finalizePhotoSchema>;
+export type TransactionFormInput = z.infer<typeof transactionFormSchema>;
 
-export const updatePhotoSchema = z.object({
+export const createTransactionSchema = z.object({
   familyId: idSchema,
-  photoId: idSchema,
-  caption: trimmed(300).optional().default(''),
-  albumId: idSchema.nullable().optional(),
+  transaction: transactionFormSchema,
+  /** 固定費の「入力待ち」から記録したときの固定費 ID */
+  recurringId: idSchema.nullable().optional().default(null),
 });
 
-export const deletePhotoSchema = z.object({
+export const updateTransactionSchema = z.object({
   familyId: idSchema,
-  photoId: idSchema,
+  transactionId: idSchema,
+  transaction: transactionFormSchema,
+});
+
+export const transactionIdSchema = z.object({
+  familyId: idSchema,
+  transactionId: idSchema,
 });
 
 // ---------------------------------------------------------------------------
-// 経費
+// 固定費
 // ---------------------------------------------------------------------------
 
-export const expenseFormSchema = z.object({
-  purchaseDate: dateOnly,
-  merchant: trimmed(100).min(1, '店舗名を入力してください。'),
-  amount: z
-    .number({ error: '金額を入力してください。' })
-    .int('金額は1円単位で入力してください。')
-    .min(1, '金額は1円以上で入力してください。')
-    .max(10_000_000, '金額が大きすぎます。'),
-  category: z.enum(EXPENSE_CATEGORIES as unknown as [string, ...string[]]),
-  description: trimmed(1000).optional().default(''),
-  receiptStoragePath: storagePathSchema.nullable().optional(),
-});
-export type ExpenseFormInput = z.infer<typeof expenseFormSchema>;
+export const recurringFormSchema = z
+  .object({
+    name: trimmed(40).min(1, '名前を入力してください。'),
+    categoryId: categoryIdSchema,
+    paidBy: idSchema,
+    /** 空欄なら「毎回入力する」 */
+    amount: yenAmount.nullable(),
+    frequency: z.enum(RECURRING_FREQUENCIES),
+    dayOfMonth: z
+      .number({ error: '引き落とし日を選んでください。' })
+      .int()
+      .min(1, '引き落とし日は1〜31日で選んでください。')
+      .max(31, '引き落とし日は1〜31日で選んでください。'),
+    month: z.number().int().min(1).max(12).nullable(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.frequency === 'yearly' && value.month === null) {
+      ctx.addIssue({ code: 'custom', path: ['month'], message: '毎年の固定費は月を選んでください。' });
+    }
+  });
+export type RecurringFormInput = z.infer<typeof recurringFormSchema>;
 
-export const createExpenseSchema = z.object({
+export const createRecurringSchema = z.object({
   familyId: idSchema,
-  expense: expenseFormSchema,
-  /** true なら作成と同時に申請 (pending) にする */
-  submit: z.boolean().default(false),
+  recurring: recurringFormSchema,
+  postThisMonth: z.boolean().default(false),
 });
 
-export const updateExpenseSchema = z.object({
+export const updateRecurringSchema = z.object({
   familyId: idSchema,
-  expenseId: idSchema,
-  expense: expenseFormSchema,
-  submit: z.boolean().default(false),
+  recurringId: idSchema,
+  recurring: recurringFormSchema,
+  active: z.boolean(),
 });
 
-export const expenseIdSchema = z.object({
+export const recurringIdSchema = z.object({
   familyId: idSchema,
-  expenseId: idSchema,
+  recurringId: idSchema,
 });
 
-export const reviewExpenseSchema = z.object({
+// ---------------------------------------------------------------------------
+// 精算
+// ---------------------------------------------------------------------------
+
+export const settleSchema = z.object({
   familyId: idSchema,
-  expenseId: idSchema,
-  decision: z.enum(['approved', 'rejected']),
-  adminComment: trimmed(500).optional().default(''),
 });
-export type ReviewExpenseInput = z.infer<typeof reviewExpenseSchema>;
 
-export const expenseStatusSchema = z.enum(EXPENSE_STATUSES as unknown as [string, ...string[]]);
+export const settlementIdSchema = z.object({
+  familyId: idSchema,
+  settlementId: idSchema,
+});
+
+// ---------------------------------------------------------------------------
+// アップロード (レシート)
+// ---------------------------------------------------------------------------
+
+/** 署名付きアップロード URL の発行リクエスト */
+export const uploadTargetSchema = z
+  .object({
+    familyId: idSchema,
+    kind: z.enum(['receipt']),
+    contentType: z.enum(ALLOWED_STORED_MIME),
+    byteSize: z.number().int().positive(),
+  })
+  .superRefine((value, ctx) => {
+    const max = MAX_BYTES_BY_KIND[value.kind];
+    if (value.byteSize > max) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['byteSize'],
+        message: `ファイルサイズが大きすぎます (上限 ${Math.round(max / 1024 / 1024)}MB)。`,
+      });
+    }
+  });
+export type UploadTargetInput = z.infer<typeof uploadTargetSchema>;
 
 // ---------------------------------------------------------------------------
 // 認証

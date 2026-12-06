@@ -19,7 +19,7 @@ import {
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: `${APP_NAME} — 予定・写真・経費`,
+    name: `${APP_NAME} — ふたりのお金`,
     short_name: APP_SHORT_NAME,
     description: APP_DESCRIPTION,
     start_url: '/',
@@ -30,7 +30,7 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: APP_BRAND_COLOR,
     lang: 'ja',
     dir: 'ltr',
-    categories: ['lifestyle', 'productivity'],
+    categories: ['finance', 'lifestyle'],
     icons: [
       { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -41,10 +41,11 @@ export default function manifest(): MetadataRoute.Manifest {
         purpose: 'maskable',
       },
     ],
+    // ホーム画面のアイコンを長押しすると出るメニュー。記録画面へ直接行ける。
     shortcuts: [
-      { name: 'カレンダー', url: '/calendar' },
-      { name: 'アルバム', url: '/album' },
-      { name: '経費を作成', url: '/expenses/new' },
+      { name: '支出を記録する', url: '/add' },
+      { name: '精算', url: '/settle' },
+      { name: '固定費', url: '/fixed-costs' },
     ],
   };
 }

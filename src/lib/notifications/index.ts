@@ -28,7 +28,7 @@ export function getNotificationService(): NotificationService {
 
 /**
  * 通知は「送れなくても本来の処理を失敗させない」。
- * 経費が承認できたのに通知エラーで画面がエラーになるのは避けたい。
+ * 記録は保存できたのに、通知のエラーで画面がエラーになるのは避けたい。
  */
 export async function notifySafely(input: NotificationInput): Promise<void> {
   try {

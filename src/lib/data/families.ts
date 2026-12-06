@@ -8,19 +8,30 @@ import {
   membersCol,
   userDoc,
 } from '@/lib/data/paths';
-import { conflict, forbidden, invalidInput, notFound } from '@/lib/errors';
-import { str, strOrNull, tsToIso } from '@/lib/firebase/converters';
-import type { Family, FamilyMember, Role, UserProfile } from '@/lib/types';
+import { conflict, invalidInput, notFound } from '@/lib/errors';
+import { num, str, strOrNull, tsToIso } from '@/lib/firebase/converters';
+import {
+  CATEGORY_IDS,
+  MEMBER_COLORS,
+  PAIR_MAX_MEMBERS,
+  type CategoryId,
+  type CategoryRule,
+  type CategoryRules,
+  type Family,
+  type FamilyMember,
+  type MemberColor,
+  type UserProfile,
+} from '@/lib/types';
 import { INVITE_CODE_TTL_MS, generateInviteCode } from '@/lib/data/invite-code';
-import { canChangeRole, canRemoveMember } from '@/lib/permissions';
 import { logger } from '@/lib/logging/logger';
 
 /**
- * 家族 (Family) とメンバー管理。
+ * ペア (Firestore 上は families) とメンバー管理。
  *
- * 「1 ユーザーが複数の家族に所属できる」ことを前提にしている
- * (実家と自分の家庭、など)。users/{uid}.familyIds に所属先を持たせて
- * ログイン時の解決を 1 read で済ませている。
+ * - ペアは最大 2 人。3 人目は招待コードがあっても参加できない。
+ * - ふたりは対等なので、管理者/メンバーのような権限の差は持たない。
+ * - カテゴリごとの担当ルールはペアのドキュメントに持たせる。
+ *   ログイン確認のときにこのドキュメントは読んでいるので、追加の read が要らない。
  */
 
 export type InviteCodeInfo = {
@@ -91,10 +102,10 @@ export async function ensureUserProfile(params: {
 }
 
 /**
- * 家族を作成する。作成者は自動的に admin になる。
+ * ペアを作成する。作成者には 1 色目を割り当てる。
  *
  * batch で 4 つの書き込みを 1 回のアトミック操作にまとめている。
- * 途中で失敗して「家族はあるがメンバーがいない」状態になるのを防ぐため。
+ * 途中で失敗して「ペアはあるがメンバーがいない」状態になるのを防ぐため。
  */
 export async function createFamily(params: {
   userId: string;
@@ -116,6 +127,8 @@ export async function createFamily(params: {
     inviteCode: code,
     inviteCodeExpiresAt: expiresAt,
     memberCount: 1,
+    // 担当はパートナーが参加してから決めるので、最初は空 (= すべて折半)
+    categoryRules: {},
     createdAt: now,
     updatedAt: now,
   });
@@ -124,7 +137,7 @@ export async function createFamily(params: {
     userId: params.userId,
     displayName: params.displayName,
     photoUrl: params.photoUrl,
-    role: 'admin' satisfies Role,
+    color: MEMBER_COLORS[0] satisfies MemberColor,
     joinedAt: now,
   });
 
@@ -147,7 +160,7 @@ export async function createFamily(params: {
 
   await batch.commit();
 
-  logger.info('グループを作成しました', {
+  logger.info('ペアを作成しました', {
     userId: params.userId,
     familyId: familyRef.id,
     action: 'family.create',
@@ -157,10 +170,13 @@ export async function createFamily(params: {
 }
 
 /**
- * 招待コードで家族に参加する。
+ * 招待コードでペアに参加する。
  *
- * transaction を使う理由: 「コードの有効性確認」と「メンバー追加」の間に
- * コードが無効化されるかもしれないため。
+ * transaction を使う理由:
+ *   - 「コードの有効性確認」と「メンバー追加」の間にコードが無効化されるかもしれない
+ *   - ふたりが同時に参加しようとしても、3 人目が入らないようにする
+ *     (メンバー一覧を transaction 内で読むので、同時に書き込むと片方がやり直しになり、
+ *      やり直したときに 2 人そろっていることに気づいて断られる)
  */
 export async function joinFamilyByInviteCode(params: {
   userId: string;
@@ -178,28 +194,36 @@ export async function joinFamilyByInviteCode(params: {
     const codeData = codeSnap.data() ?? {};
     const expiresAt = codeData.expiresAt as Timestamp | undefined;
     if (expiresAt && expiresAt.toMillis() < Date.now()) {
-      throw invalidInput('この招待コードは有効期限が切れています。管理者に再発行を依頼してください。');
+      throw invalidInput('この招待コードは有効期限が切れています。パートナーに再発行してもらってください。');
     }
 
     const familyId = str(codeData.familyId);
     if (!familyId) throw invalidInput('招待コードが正しくありません。');
 
     const familyRef = familyDoc(familyId);
-    const familySnap = await tx.get(familyRef);
-    if (!familySnap.exists) throw notFound('招待先のグループが見つかりません。');
+    const [familySnap, membersSnap] = await Promise.all([
+      tx.get(familyRef),
+      tx.get(membersCol(familyId)),
+    ]);
+    if (!familySnap.exists) throw notFound('招待先のペアが見つかりません。');
 
-    const memberRef = memberDoc(familyId, params.userId);
-    const memberSnap = await tx.get(memberRef);
-    if (memberSnap.exists) {
-      throw conflict('すでにこのグループに参加しています。');
+    if (membersSnap.docs.some((doc) => doc.id === params.userId)) {
+      throw conflict('すでにこのペアに参加しています。');
+    }
+    if (membersSnap.size >= PAIR_MAX_MEMBERS) {
+      throw conflict('このペアはすでにふたりそろっています。');
     }
 
+    // 先に参加した人が使っていない色を割り当てる
+    const usedColors = new Set(membersSnap.docs.map((doc) => doc.data().color));
+    const color = MEMBER_COLORS.find((c) => !usedColors.has(c)) ?? MEMBER_COLORS[1];
+
     const now = FieldValue.serverTimestamp();
-    tx.set(memberRef, {
+    tx.set(memberDoc(familyId, params.userId), {
       userId: params.userId,
       displayName: params.displayName,
       photoUrl: params.photoUrl,
-      role: 'member' satisfies Role,
+      color,
       joinedAt: now,
     });
     tx.update(familyRef, {
@@ -216,8 +240,27 @@ export async function joinFamilyByInviteCode(params: {
       { merge: true },
     );
 
-    return { familyId, familyName: str(familySnap.data()?.name, 'グループ') };
+    return { familyId, familyName: str(familySnap.data()?.name, 'ふたり') };
   });
+}
+
+/**
+ * 保存されている担当ルールを読み込む。
+ * 知らないカテゴリや形の崩れたルールは無視する (= 折半として扱われる)。
+ */
+export function parseCategoryRules(value: unknown): CategoryRules {
+  if (!value || typeof value !== 'object') return {};
+  const rules: CategoryRules = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!(CATEGORY_IDS as readonly string[]).includes(key)) continue;
+    if (!raw || typeof raw !== 'object') continue;
+    const rule = raw as { type?: unknown; userId?: unknown };
+    if (rule.type === 'split') rules[key as CategoryId] = { type: 'split' };
+    else if (rule.type === 'owner' && typeof rule.userId === 'string' && rule.userId) {
+      rules[key as CategoryId] = { type: 'owner', userId: rule.userId };
+    }
+  }
+  return rules;
 }
 
 export async function getFamily(familyId: string): Promise<Family | null> {
@@ -226,8 +269,10 @@ export async function getFamily(familyId: string): Promise<Family | null> {
   const data = snap.data() ?? {};
   return {
     id: snap.id,
-    name: str(data.name, 'グループ'),
+    name: str(data.name, 'ふたり'),
     createdBy: str(data.createdBy),
+    memberCount: num(data.memberCount, 0),
+    categoryRules: parseCategoryRules(data.categoryRules),
     createdAt: tsToIso(data.createdAt),
     updatedAt: tsToIso(data.updatedAt),
   };
@@ -235,13 +280,16 @@ export async function getFamily(familyId: string): Promise<Family | null> {
 
 export async function listMembers(familyId: string): Promise<FamilyMember[]> {
   const snap = await membersCol(familyId).orderBy('joinedAt', 'asc').get();
-  return snap.docs.map((doc) => {
+  return snap.docs.map((doc, index) => {
     const data = doc.data();
+    const color = (MEMBER_COLORS as readonly string[]).includes(data.color)
+      ? (data.color as MemberColor)
+      : (MEMBER_COLORS[index] ?? MEMBER_COLORS[0]);
     return {
       userId: doc.id,
       displayName: str(data.displayName, 'メンバー'),
       photoUrl: strOrNull(data.photoUrl),
-      role: (data.role === 'admin' ? 'admin' : 'member') as Role,
+      color,
       joinedAt: tsToIso(data.joinedAt),
     };
   });
@@ -307,110 +355,25 @@ export async function regenerateInviteCode(params: {
   };
 }
 
-async function countAdmins(familyId: string): Promise<number> {
-  // aggregate query (count) はドキュメントを読まずに件数だけ取得できるので
-  // 通常の読み取りより大幅に安い。
-  const snapshot = await membersCol(familyId).where('role', '==', 'admin').count().get();
-  return snapshot.data().count;
-}
-
-export async function changeMemberRole(params: {
+/**
+ * カテゴリの担当ルールを保存する。
+ * 担当者がペアのメンバーかどうかは呼び出し側 (Server Action) で検証する。
+ * 過去の記録の負担額は書き込み時に確定しているので、ここで変えても変わらない。
+ */
+export async function updateCategoryRules(params: {
   familyId: string;
-  actorUserId: string;
-  actorRole: Role;
-  targetUserId: string;
-  nextRole: Role;
+  userId: string;
+  rules: Partial<Record<CategoryId, CategoryRule>>;
 }): Promise<void> {
-  const memberRef = memberDoc(params.familyId, params.targetUserId);
-  const snap = await memberRef.get();
-  if (!snap.exists) throw notFound('対象のメンバーが見つかりません。');
-  const targetRole = (snap.data()?.role === 'admin' ? 'admin' : 'member') as Role;
-
-  const adminCount = await countAdmins(params.familyId);
-  if (
-    !canChangeRole({
-      actorRole: params.actorRole,
-      actorUserId: params.actorUserId,
-      targetUserId: params.targetUserId,
-      targetRole,
-      nextRole: params.nextRole,
-      adminCount,
-    })
-  ) {
-    throw forbidden('この権限変更はできません (管理者が0人になる変更は許可されません)。');
-  }
-
-  await memberRef.update({ role: params.nextRole });
-  logger.info('メンバーの権限を変更しました', {
-    userId: params.actorUserId,
-    familyId: params.familyId,
-    action: 'family.member.change_role',
-    targetUserId: params.targetUserId,
-    nextRole: params.nextRole,
-  });
-}
-
-export async function removeMember(params: {
-  familyId: string;
-  actorUserId: string;
-  actorRole: Role;
-  targetUserId: string;
-}): Promise<void> {
-  const db = getDb();
-  const memberRef = memberDoc(params.familyId, params.targetUserId);
-  const snap = await memberRef.get();
-  if (!snap.exists) throw notFound('対象のメンバーが見つかりません。');
-  const targetRole = (snap.data()?.role === 'admin' ? 'admin' : 'member') as Role;
-
-  const adminCount = await countAdmins(params.familyId);
-  if (
-    !canRemoveMember({
-      actorRole: params.actorRole,
-      actorUserId: params.actorUserId,
-      targetUserId: params.targetUserId,
-      targetRole,
-      adminCount,
-    })
-  ) {
-    throw forbidden('このメンバーは削除できません。');
-  }
-
-  const batch = db.batch();
-  batch.delete(memberRef);
-  batch.update(familyDoc(params.familyId), {
-    memberCount: FieldValue.increment(-1),
+  await familyDoc(params.familyId).update({
+    categoryRules: params.rules,
     updatedAt: FieldValue.serverTimestamp(),
   });
-  batch.set(
-    userDoc(params.targetUserId),
-    {
-      familyIds: FieldValue.arrayRemove(params.familyId),
-      updatedAt: FieldValue.serverTimestamp(),
-    },
-    { merge: true },
-  );
-  await batch.commit();
-
-  logger.info('メンバーを削除しました', {
-    userId: params.actorUserId,
+  logger.info('担当ルールを変更しました', {
+    userId: params.userId,
     familyId: params.familyId,
-    action: 'family.member.remove',
-    targetUserId: params.targetUserId,
+    action: 'family.category_rules.update',
   });
-}
-
-/** 家族の切り替え (複数所属時) */
-export async function setActiveFamily(params: {
-  userId: string;
-  familyId: string;
-}): Promise<void> {
-  await userDoc(params.userId).set(
-    {
-      lastActiveFamilyId: params.familyId,
-      updatedAt: FieldValue.serverTimestamp(),
-    },
-    { merge: true },
-  );
 }
 
 /** 表示名の変更 (users とすべての members ドキュメントを揃える) */
@@ -433,23 +396,12 @@ export async function updateDisplayName(params: {
 }
 
 /**
- * 自分自身が家族から抜ける。
- * 管理者が 1 人しかいない場合は、誰も管理できなくなるので抜けられない。
+ * 自分自身がペアから抜ける。
+ * これまでの記録は残る (残ったパートナーが見返せるように)。
+ * 抜けた人が担当だったカテゴリは、自動的に折半として扱われる
+ * (src/lib/money/shares.ts の resolveCategoryRule)。
  */
-export async function leaveFamily(params: {
-  familyId: string;
-  userId: string;
-  role: Role;
-}): Promise<void> {
-  if (params.role === 'admin') {
-    const adminCount = await countAdmins(params.familyId);
-    if (adminCount <= 1) {
-      throw conflict(
-        '管理者が1人のためグループから抜けられません。他のメンバーを管理者にしてからお試しください。',
-      );
-    }
-  }
-
+export async function leaveFamily(params: { familyId: string; userId: string }): Promise<void> {
   const db = getDb();
   const batch = db.batch();
   batch.delete(memberDoc(params.familyId, params.userId));
@@ -468,7 +420,7 @@ export async function leaveFamily(params: {
   );
   await batch.commit();
 
-  logger.info('グループから脱退しました', {
+  logger.info('ペアから抜けました', {
     userId: params.userId,
     familyId: params.familyId,
     action: 'family.leave',

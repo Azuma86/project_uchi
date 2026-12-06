@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  eventFormSchema,
-  expenseFormSchema,
-  finalizePhotoSchema,
   idSchema,
   inviteCodeSchema,
-  reviewExpenseSchema,
+  recurringFormSchema,
   storagePathSchema,
+  transactionFormSchema,
+  updateCategoryRulesSchema,
   uploadTargetSchema,
 } from '@/lib/validation/schemas';
 
@@ -16,14 +15,16 @@ import {
  * ここが「不正な入力の最後の砦」になる。
  */
 
+const uuid = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
+
 describe('ID の検証', () => {
   it('英数字とハイフン・アンダースコアのみ許可する', () => {
     expect(idSchema.safeParse('abc123_-XYZ').success).toBe(true);
   });
 
   it('パス・トラバーサルになりうる文字を拒否する', () => {
-    expect(idSchema.safeParse('../other-family').success).toBe(false);
-    expect(idSchema.safeParse('family/child').success).toBe(false);
+    expect(idSchema.safeParse('../other-pair').success).toBe(false);
+    expect(idSchema.safeParse('pair/child').success).toBe(false);
     expect(idSchema.safeParse('').success).toBe(false);
   });
 });
@@ -48,153 +49,118 @@ describe('招待コード', () => {
   });
 });
 
-describe('予定のフォーム', () => {
-  const base = { title: '運動会', description: '', location: '', assignedUserId: '' };
+describe('支出の記録', () => {
+  const valid = {
+    date: '2026-12-06',
+    amount: 3240,
+    categoryId: 'food',
+    memo: 'ライフ',
+    paidBy: 'user-me',
+  };
 
-  it('通常の予定は開始 <= 終了である必要がある', () => {
-    expect(
-      eventFormSchema.safeParse({
-        ...base,
-        allDay: false,
-        startAt: '2026-09-04T09:00',
-        endAt: '2026-09-04T12:00',
-      }).success,
-    ).toBe(true);
-
-    expect(
-      eventFormSchema.safeParse({
-        ...base,
-        allDay: false,
-        startAt: '2026-09-04T13:00',
-        endAt: '2026-09-04T12:00',
-      }).success,
-    ).toBe(false);
+  it('正しい入力を受け付け、負担は「ルールどおり」が既定になる', () => {
+    const result = transactionFormSchema.safeParse(valid);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.burdenMode).toBe('rule');
+      expect(result.data.receiptStoragePath).toBeNull();
+    }
   });
 
-  it('終日予定は日付だけで成立する', () => {
-    expect(
-      eventFormSchema.safeParse({ ...base, allDay: true, startDate: '2026-09-04' }).success,
-    ).toBe(true);
+  it('メモは空でもよい', () => {
+    expect(transactionFormSchema.safeParse({ ...valid, memo: '' }).success).toBe(true);
   });
 
-  it('終日予定で終了日が開始日より前だと拒否する', () => {
-    expect(
-      eventFormSchema.safeParse({
-        ...base,
-        allDay: true,
-        startDate: '2026-09-04',
-        endDate: '2026-09-01',
-      }).success,
-    ).toBe(false);
+  it('0 円以下・小数・極端に大きい金額は拒否する', () => {
+    expect(transactionFormSchema.safeParse({ ...valid, amount: 0 }).success).toBe(false);
+    expect(transactionFormSchema.safeParse({ ...valid, amount: 10.5 }).success).toBe(false);
+    expect(transactionFormSchema.safeParse({ ...valid, amount: 10_000_001 }).success).toBe(false);
+    expect(transactionFormSchema.safeParse({ ...valid, amount: Number.NaN }).success).toBe(false);
   });
 
-  it('タイトルが無いと拒否する', () => {
-    expect(
-      eventFormSchema.safeParse({
-        ...base,
-        title: '',
-        allDay: true,
-        startDate: '2026-09-04',
-      }).success,
-    ).toBe(false);
+  it('存在しないカテゴリや負担の付け方は拒否する', () => {
+    expect(transactionFormSchema.safeParse({ ...valid, categoryId: 'casino' }).success).toBe(false);
+    expect(transactionFormSchema.safeParse({ ...valid, burdenMode: 'nobody' }).success).toBe(false);
+  });
+
+  it('払った人の ID は形式を検証する', () => {
+    expect(transactionFormSchema.safeParse({ ...valid, paidBy: '../admin' }).success).toBe(false);
+  });
+
+  it('日付の形式が違うと拒否する', () => {
+    expect(transactionFormSchema.safeParse({ ...valid, date: '2026/12/06' }).success).toBe(false);
   });
 });
 
-describe('経費のフォーム', () => {
-  const base = {
-    purchaseDate: '2026-09-04',
-    merchant: 'スーパーやまだ',
-    amount: 4580,
-    category: 'food',
-    description: '',
+describe('固定費', () => {
+  const valid = {
+    name: '家賃',
+    categoryId: 'rent',
+    paidBy: 'user-me',
+    amount: 120000,
+    frequency: 'monthly',
+    dayOfMonth: 27,
+    month: null,
   };
 
   it('正しい入力を受け付ける', () => {
-    expect(expenseFormSchema.safeParse(base).success).toBe(true);
+    expect(recurringFormSchema.safeParse(valid).success).toBe(true);
   });
 
-  it('0 円以下は拒否する', () => {
-    expect(expenseFormSchema.safeParse({ ...base, amount: 0 }).success).toBe(false);
-    expect(expenseFormSchema.safeParse({ ...base, amount: -100 }).success).toBe(false);
+  it('金額が空 (null) なら「毎回入力する」固定費として受け付ける', () => {
+    expect(recurringFormSchema.safeParse({ ...valid, amount: null }).success).toBe(true);
   });
 
-  it('小数の金額は拒否する (円は整数)', () => {
-    expect(expenseFormSchema.safeParse({ ...base, amount: 100.5 }).success).toBe(false);
+  it('引き落とし日は 1〜31', () => {
+    expect(recurringFormSchema.safeParse({ ...valid, dayOfMonth: 0 }).success).toBe(false);
+    expect(recurringFormSchema.safeParse({ ...valid, dayOfMonth: 32 }).success).toBe(false);
   });
 
-  it('存在しないカテゴリは拒否する', () => {
-    expect(expenseFormSchema.safeParse({ ...base, category: 'gambling' }).success).toBe(false);
-  });
-
-  it('店舗名が空だと拒否する', () => {
-    expect(expenseFormSchema.safeParse({ ...base, merchant: '' }).success).toBe(false);
-  });
-
-  it('極端に大きい金額は拒否する (入力ミス対策)', () => {
-    expect(expenseFormSchema.safeParse({ ...base, amount: 99_999_999 }).success).toBe(false);
+  it('毎年の固定費は月が必要', () => {
+    expect(recurringFormSchema.safeParse({ ...valid, frequency: 'yearly' }).success).toBe(false);
+    expect(
+      recurringFormSchema.safeParse({ ...valid, frequency: 'yearly', month: 5 }).success,
+    ).toBe(true);
   });
 });
 
-describe('審査の入力', () => {
-  it('approved / rejected 以外の判定は拒否する', () => {
+describe('カテゴリの担当', () => {
+  it('担当者の ID か split を受け付ける', () => {
     expect(
-      reviewExpenseSchema.safeParse({
-        familyId: 'fam1',
-        expenseId: 'exp1',
-        decision: 'approved',
-        adminComment: '',
+      updateCategoryRulesSchema.safeParse({
+        familyId: 'pair1',
+        rules: { rent: 'user-me', dining: 'split' },
       }).success,
     ).toBe(true);
+  });
 
+  it('存在しないカテゴリは拒否する', () => {
     expect(
-      reviewExpenseSchema.safeParse({
-        familyId: 'fam1',
-        expenseId: 'exp1',
-        decision: 'draft',
-        adminComment: '',
-      }).success,
+      updateCategoryRulesSchema.safeParse({ familyId: 'pair1', rules: { casino: 'split' } }).success,
     ).toBe(false);
   });
 });
 
 describe('Cloud Storage のパス', () => {
-  const uuid = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
-
-  it('正規のパスを受け付ける', () => {
-    expect(storagePathSchema.safeParse(`families/fam1/photos/${uuid}.webp`).success).toBe(true);
+  it('レシートの正規のパスを受け付ける', () => {
     expect(storagePathSchema.safeParse(`families/fam1/receipts/${uuid}.jpg`).success).toBe(true);
+    expect(storagePathSchema.safeParse(`families/fam1/receipts/${uuid}.webp`).success).toBe(true);
   });
 
-  it('families 以外のパスを拒否する', () => {
+  it('レシート以外のフォルダや families 以外のパスを拒否する', () => {
+    expect(storagePathSchema.safeParse(`families/fam1/photos/${uuid}.webp`).success).toBe(false);
     expect(storagePathSchema.safeParse(`secret/${uuid}.webp`).success).toBe(false);
+    expect(storagePathSchema.safeParse('https://evil.example.com/x.webp').success).toBe(false);
   });
 
   it('パス・トラバーサルを拒否する', () => {
     expect(storagePathSchema.safeParse(`families/../../etc/passwd`).success).toBe(false);
-    expect(storagePathSchema.safeParse(`families/fam1/photos/../../../x.webp`).success).toBe(false);
+    expect(storagePathSchema.safeParse(`families/fam1/receipts/../../../x.webp`).success).toBe(false);
   });
 
   it('許可されていない拡張子を拒否する', () => {
-    expect(storagePathSchema.safeParse(`families/fam1/photos/${uuid}.svg`).success).toBe(false);
-    expect(storagePathSchema.safeParse(`families/fam1/photos/${uuid}.html`).success).toBe(false);
-  });
-
-  it('写真の登録は正規のパスのみ受け付ける', () => {
-    expect(
-      finalizePhotoSchema.safeParse({
-        familyId: 'fam1',
-        storagePath: `families/fam1/photos/${uuid}.webp`,
-        caption: '',
-      }).success,
-    ).toBe(true);
-
-    expect(
-      finalizePhotoSchema.safeParse({
-        familyId: 'fam1',
-        storagePath: 'https://evil.example.com/x.webp',
-        caption: '',
-      }).success,
-    ).toBe(false);
+    expect(storagePathSchema.safeParse(`families/fam1/receipts/${uuid}.svg`).success).toBe(false);
+    expect(storagePathSchema.safeParse(`families/fam1/receipts/${uuid}.html`).success).toBe(false);
   });
 });
 
@@ -203,7 +169,7 @@ describe('アップロード要求', () => {
     expect(
       uploadTargetSchema.safeParse({
         familyId: 'fam1',
-        kind: 'photo',
+        kind: 'receipt',
         contentType: 'image/webp',
         byteSize: 300_000,
       }).success,
@@ -214,7 +180,7 @@ describe('アップロード要求', () => {
     expect(
       uploadTargetSchema.safeParse({
         familyId: 'fam1',
-        kind: 'photo',
+        kind: 'receipt',
         contentType: 'image/svg+xml',
         byteSize: 1000,
       }).success,
@@ -225,20 +191,20 @@ describe('アップロード要求', () => {
     expect(
       uploadTargetSchema.safeParse({
         familyId: 'fam1',
-        kind: 'photo',
+        kind: 'receipt',
         contentType: 'image/webp',
         byteSize: 50 * 1024 * 1024,
       }).success,
     ).toBe(false);
   });
 
-  it('サムネイルの上限は写真より小さい', () => {
+  it('レシート以外の種類は受け付けない', () => {
     expect(
       uploadTargetSchema.safeParse({
         familyId: 'fam1',
-        kind: 'thumbnail',
+        kind: 'photo',
         contentType: 'image/webp',
-        byteSize: 2 * 1024 * 1024,
+        byteSize: 1000,
       }).success,
     ).toBe(false);
   });

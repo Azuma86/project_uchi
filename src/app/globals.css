@@ -29,6 +29,13 @@
   --color-danger-soft: #fbe5e3;
   --color-info: #28477d;
   --color-info-soft: #e3e9f4;
+  /*
+   * ふたりを見分ける色。1 人目はベースカラー (brand)、2 人目はコーラル。
+   * コーラルも白背景に対してコントラスト比 4.5:1 以上になるように選んでいる。
+   */
+  --color-coral: #c4532a;
+  --color-coral-dark: #9e3f1c;
+  --color-coral-soft: #fbe9e1;
 
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP',

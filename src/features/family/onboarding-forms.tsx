@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Field, FormError, TextInput } from '@/components/ui/field';
 
 /**
- * オンボーディング (グループの作成 / 参加)。
+ * オンボーディング (ペアの作成 / 参加)。
  *
  * useActionState を使い、JavaScript が無効でも form の POST として
  * 動作する形にしている (Progressive Enhancement)。
@@ -25,7 +25,7 @@ export function OnboardingForms() {
       <div className="flex rounded-xl bg-surface-muted p-1 text-sm">
         {(
           [
-            ['create', '新しくはじめる'],
+            ['create', 'ふたりをはじめる'],
             ['join', '招待コードで参加'],
           ] as const
         ).map(([value, label]) => (
@@ -46,12 +46,12 @@ export function OnboardingForms() {
         <form action={createAction} className="flex flex-col gap-4">
           <FormError message={createState.error} />
           <ul className="flex flex-col gap-2 text-sm leading-relaxed text-ink-soft">
-            <Point>予定・写真・経費を、招待した人だけで共有できます。</Point>
+            <Point>家賃・光熱費・食費などの支出を、ふたりで記録できます。</Point>
             <Point>
-              作成した人は自動的に<strong className="font-semibold text-ink">管理者</strong>
-              になります。
+              カテゴリごとに<strong className="font-semibold text-ink">担当</strong>
+              を決めておけば、誰の負担か・立替かを自動で分けます。
             </Point>
-            <Point>管理者は招待コードの発行・メンバー管理・経費の承認ができます。</Point>
+            <Point>はじめたあとに招待コードを発行して、パートナーに送ってください。</Point>
           </ul>
           <Button type="submit" size="lg" disabled={creating}>
             {creating ? '作成中…' : 'はじめる'}
@@ -64,7 +64,7 @@ export function OnboardingForms() {
             label="招待コード"
             htmlFor="invite-code"
             required
-            hint="管理者から受け取った10桁のコード"
+            hint="パートナーから受け取った10桁のコード"
           >
             <TextInput
               id="invite-code"

@@ -2,7 +2,7 @@
   "name": "uchi-plus",
   "version": "0.1.0",
   "private": true,
-  "description": "UCHI+ — 家族向けプライベートPWA (カレンダー / アルバム / 経費申請)",
+  "description": "UCHI+ — カップル・夫婦向けのお金の管理 PWA (負担の分担 / 立替の精算 / 固定費)",
   "engines": {
     "node": ">=22.0.0"
   },

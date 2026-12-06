@@ -5,37 +5,113 @@
  * ことを前提にしている。Firestore の Timestamp 型はそのままクライアントへ
  * 渡せないため、境界を越える型では日時を ISO 8601 文字列 (UTC) で表現する。
  * Firestore ↔ ISO 文字列の変換は src/lib/data/ の各リポジトリが担当する。
+ *
+ * 用語:
+ *   ペア (pair)   … ふたりのグループ。Firestore 上は families/{familyId}。
+ *                    コレクション名は Security Rules・Storage のパス・テストを
+ *                    流用するため据え置き、画面上の言葉だけを変えている。
+ *   担当 (owner)  … そのカテゴリの支出を負担する人。
+ *   立替 (advance)… 担当でない人が払った分。精算で清算する。
  */
 
-/** 家族内の権限。admin は member の権限をすべて含む。 */
-export type Role = 'admin' | 'member';
+/** ふたりを見分ける色。参加順に割り当て、あとから変わらないように保存する。 */
+export const MEMBER_COLORS = ['blue', 'coral'] as const;
+export type MemberColor = (typeof MEMBER_COLORS)[number];
 
-export const ROLES: Role[] = ['admin', 'member'];
+/** ペアの上限人数。カップル・夫婦向けなので 2 人に固定する。 */
+export const PAIR_MAX_MEMBERS = 2;
 
-export const ROLE_LABEL: Record<Role, string> = {
-  admin: '管理者',
-  member: 'メンバー',
-};
-
-/** users/{userId} — 家族をまたぐユーザー本人の情報 */
+/** users/{userId} — ペアをまたぐユーザー本人の情報 */
 export type UserProfile = {
   id: string;
   displayName: string;
   email: string | null;
   photoUrl: string | null;
-  /** 所属している家族 ID の一覧 (ログイン直後の家族解決を 1 read で済ませるため) */
+  /** 所属しているペア ID の一覧 (ログイン直後の解決を 1 read で済ませるため) */
   familyIds: string[];
-  /** 最後に開いていた家族。複数所属時の初期選択に使う。 */
+  /** 最後に開いていたペア */
   lastActiveFamilyId: string | null;
   createdAt: string;
   updatedAt: string;
 };
+
+// ---------------------------------------------------------------------------
+// カテゴリと担当
+// ---------------------------------------------------------------------------
+
+/**
+ * カテゴリ。並び順は記録画面のボタンの並びと同じ。
+ * 一覧から外したカテゴリが保存済みデータに残っていても、
+ * 読み込み時に 'other' へ丸められる (src/lib/data/transactions.ts)。
+ */
+export const CATEGORY_IDS = [
+  'food',
+  'daily',
+  'dining',
+  'rent',
+  'utilities',
+  'telecom',
+  'subscription',
+  'insurance',
+  'transport',
+  'furniture',
+  'medical',
+  'other',
+] as const;
+export type CategoryId = (typeof CATEGORY_IDS)[number];
+
+export const CATEGORY_LABEL: Record<CategoryId, string> = {
+  food: '食費',
+  daily: '日用品',
+  dining: '外食・デート',
+  rent: '家賃',
+  utilities: '光熱費',
+  telecom: '通信',
+  subscription: 'サブスク',
+  insurance: '保険',
+  transport: '交通・車',
+  furniture: '家具・家電',
+  medical: '医療',
+  other: 'その他',
+};
+
+export const CATEGORY_EMOJI: Record<CategoryId, string> = {
+  food: '🍚',
+  daily: '🧺',
+  dining: '🍽',
+  rent: '🏠',
+  utilities: '💡',
+  telecom: '📶',
+  subscription: '📺',
+  insurance: '🛡',
+  transport: '🚗',
+  furniture: '🛋',
+  medical: '💊',
+  other: '📦',
+};
+
+/**
+ * カテゴリごとの負担ルール。
+ *   owner … 担当者が全額を負担する (項目担当型の基本)
+ *   split … ふたりで折半する (外食・旅行などの逃げ道)
+ */
+export type CategoryRule = { type: 'owner'; userId: string } | { type: 'split' };
+export type CategoryRules = Partial<Record<CategoryId, CategoryRule>>;
+
+/** ルールが未設定のカテゴリの既定値。担当が決まるまでは折半で記録しておく。 */
+export const DEFAULT_CATEGORY_RULE: CategoryRule = { type: 'split' };
+
+// ---------------------------------------------------------------------------
+// ペア
+// ---------------------------------------------------------------------------
 
 /** families/{familyId} */
 export type Family = {
   id: string;
   name: string;
   createdBy: string;
+  memberCount: number;
+  categoryRules: CategoryRules;
   createdAt: string;
   updatedAt: string;
 };
@@ -45,133 +121,124 @@ export type FamilyMember = {
   userId: string;
   displayName: string;
   photoUrl: string | null;
-  role: Role;
+  color: MemberColor;
   joinedAt: string;
 };
 
-/** families/{familyId}/events/{eventId} */
-export type CalendarEvent = {
+// ---------------------------------------------------------------------------
+// 支出の記録
+// ---------------------------------------------------------------------------
+
+/**
+ * 1 件の支出を誰が負担するか。
+ *   rule  … カテゴリのルールどおり (ふだんはこれ)
+ *   payer … 払った人が全額持つ (「おごり」)
+ *   other … 払っていない方が全額持つ (相手の物を代わりに買った)
+ *   split … 今回だけ折半
+ */
+export const BURDEN_MODES = ['rule', 'payer', 'other', 'split'] as const;
+export type BurdenMode = (typeof BURDEN_MODES)[number];
+
+/**
+ * 精算の状態。
+ *   none    … 立替が無い (払った人 = 負担した人)
+ *   open    … 立替があり、まだ精算していない
+ *   settled … 精算済み。金額などは変更できない (精算を取り消せば変更できる)
+ *
+ * 「未精算の立替」を等価条件 1 つ (settleStatus == 'open') で引けるように、
+ * 立替の有無と精算済みかどうかを 1 つのフィールドにまとめている。
+ */
+export const SETTLE_STATUSES = ['none', 'open', 'settled'] as const;
+export type SettleStatus = (typeof SETTLE_STATUSES)[number];
+
+/** families/{familyId}/transactions/{transactionId} */
+export type Transaction = {
   id: string;
   familyId: string;
-  title: string;
-  description: string | null;
-  /** UTC ISO 8601 */
-  startAt: string;
-  /** UTC ISO 8601 */
-  endAt: string;
-  allDay: boolean;
-  location: string | null;
-  /** 誰の予定か (未割り当ては null = 家族全体の予定) */
-  assignedUserId: string | null;
+  /** 支払った日 (日単位。UTC ISO 8601 で、JST のその日の 00:00 を指す) */
+  date: string;
+  /** 集計クエリ用の年月キー ("2026-12")。JST で書き込み時に確定する。 */
+  yearMonth: string;
+  /** 日本円。小数を持たないので整数で保存する。 */
+  amount: number;
+  categoryId: CategoryId;
+  /** 店名・メモ (任意) */
+  memo: string;
+  paidBy: string;
+  burdenMode: BurdenMode;
+  /**
+   * 各人の負担額 (円)。合計は amount と一致する。
+   * 書き込み時に確定させるので、あとで担当を変えても過去の記録は変わらない。
+   */
+  shares: Record<string, number>;
+  /** 立替額 = amount − shares[paidBy]。払っていない方が払った人に返す額。 */
+  advance: number;
+  settleStatus: SettleStatus;
+  settlementId: string | null;
+  /** 固定費から作られた記録なら、その固定費の ID */
+  recurringId: string | null;
+  receiptStoragePath: string | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
 };
 
-/** families/{familyId}/albums/{albumId} */
-export type Album = {
+// ---------------------------------------------------------------------------
+// 固定費
+// ---------------------------------------------------------------------------
+
+export const RECURRING_FREQUENCIES = ['monthly', 'yearly'] as const;
+export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
+
+export const RECURRING_FREQUENCY_LABEL: Record<RecurringFrequency, string> = {
+  monthly: '毎月',
+  yearly: '毎年',
+};
+
+/** families/{familyId}/recurring/{recurringId} */
+export type RecurringItem = {
   id: string;
   familyId: string;
   name: string;
-  description: string | null;
-  /** 一覧のサムネイルに使う写真 (非正規化。写真追加時に更新) */
-  coverPhotoId: string | null;
-  photoCount: number;
+  categoryId: CategoryId;
+  paidBy: string;
+  /** null なら「毎回金額を入力する」(電気代など、月によって金額が変わるもの) */
+  amount: number | null;
+  frequency: RecurringFrequency;
+  /** 引き落とし日 (1〜31)。その月に無い日 (2/30 など) は月末として扱う。 */
+  dayOfMonth: number;
+  /** frequency が yearly のときの月 (1〜12) */
+  month: number | null;
+  active: boolean;
+  /**
+   * 最後に記録した年月 ("2026-12")。
+   * 自動記録の二重登録を防ぎ、記録を消したときに作り直さないために使う。
+   */
+  lastPostedMonth: string | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
 };
 
-/** families/{familyId}/photos/{photoId} */
-export type Photo = {
+// ---------------------------------------------------------------------------
+// 精算
+// ---------------------------------------------------------------------------
+
+/** families/{familyId}/settlements/{settlementId} */
+export type Settlement = {
   id: string;
   familyId: string;
-  albumId: string | null;
-  /** Cloud Storage 上のパス。families/{familyId}/photos/... に固定される。 */
-  storagePath: string;
-  /** グリッド表示用の縮小版 (通信量と署名回数を減らすため別ファイルで保存) */
-  thumbnailStoragePath: string | null;
-  caption: string | null;
-  /** 撮影日時 (EXIF が無ければアップロード日時) */
-  takenAt: string;
-  width: number | null;
-  height: number | null;
-  byteSize: number;
-  contentType: string;
-  uploadedBy: string;
-  createdAt: string;
-};
-
-export const EXPENSE_STATUSES = ['draft', 'pending', 'approved', 'rejected'] as const;
-export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
-
-export const EXPENSE_STATUS_LABEL: Record<ExpenseStatus, string> = {
-  draft: '下書き',
-  pending: '承認待ち',
-  approved: '承認済み',
-  rejected: '却下',
-};
-
-/**
- * 経費のカテゴリ。
- * 一覧から外したカテゴリ (旧 'entertainment' など) が保存済みデータに
- * 残っていても、読み込み時に 'other' へ丸められる (src/lib/data/expenses.ts)。
- */
-export const EXPENSE_CATEGORIES = [
-  'food',
-  'daily',
-  'clothing',
-  'education',
-  'medical',
-  'transport',
-  'other',
-] as const;
-export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
-
-export const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
-  food: '食費',
-  daily: '日用品',
-  clothing: '洋服',
-  education: '教育',
-  medical: '医療',
-  transport: '交通',
-  other: 'その他',
-};
-
-export const EXPENSE_CATEGORY_EMOJI: Record<ExpenseCategory, string> = {
-  food: '🍚',
-  daily: '🧺',
-  clothing: '👕',
-  education: '📚',
-  medical: '💊',
-  transport: '🚃',
-  other: '📦',
-};
-
-/** families/{familyId}/expenses/{expenseId} */
-export type Expense = {
-  id: string;
-  familyId: string;
-  applicantUserId: string;
-  /** 購入日 (日単位。UTC ISO 8601 で、JST のその日の 00:00 を指す) */
-  purchaseDate: string;
-  merchant: string;
-  /** 日本円。小数を持たないので整数で保存する。 */
+  /** 払った人 (立替を返した人) */
+  fromUserId: string;
+  /** 受け取った人 */
+  toUserId: string;
   amount: number;
-  category: ExpenseCategory;
-  description: string | null;
-  receiptStoragePath: string | null;
-  status: ExpenseStatus;
-  adminComment: string | null;
-  reviewedBy: string | null;
-  reviewedAt: string | null;
-  /** 集計クエリ用の年月キー ("2026-09")。複合インデックスを減らすための非正規化。 */
-  yearMonth: string;
-  createdAt: string;
-  updatedAt: string;
+  transactionIds: string[];
+  settledAt: string;
+  createdBy: string;
 };
 
-/** ログイン中ユーザーと「今見ている家族」をまとめたもの */
+/** ログイン中ユーザーと「今見ているペア」をまとめたもの */
 export type SessionContext = {
   userId: string;
   displayName: string;
@@ -179,7 +246,4 @@ export type SessionContext = {
   photoUrl: string | null;
   familyId: string;
   familyName: string;
-  role: Role;
-  /** 複数家族に所属している場合の切り替え用 */
-  families: { id: string; name: string; role: Role }[];
 };
