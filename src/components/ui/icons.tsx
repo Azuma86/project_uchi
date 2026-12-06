@@ -109,6 +109,13 @@ export const RepeatIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const ChartIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 20h16" />
+    <path d="M7 16v-5M12 16V6M17 16v-8" />
+  </Svg>
+);
+
 export const ReceiptIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M6 3.5h12v17l-2.5-1.6-2.5 1.6-3-1.6L7.5 20 6 20.5z" />
