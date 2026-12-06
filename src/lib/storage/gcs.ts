@@ -168,7 +168,7 @@ export async function verifyUploadedObject(params: {
 
 /**
  * 閲覧用の署名付き URL を発行する。
- * 呼び出し側で家族所属・権限 (領収書なら申請者本人か admin) を検証済みであること。
+ * 呼び出し側でペアへの所属を検証済みであること。
  */
 export async function createReadUrl(params: {
   storagePath: string;
@@ -199,7 +199,7 @@ export async function createReadUrl(params: {
   return url;
 }
 
-/** 複数パスの署名付き URL をまとめて発行 (アルバム一覧用) */
+/** 複数パスの署名付き URL をまとめて発行 */
 export async function createReadUrls(params: {
   storagePaths: (string | null | undefined)[];
   familyId: string;
@@ -221,7 +221,7 @@ export async function createReadUrls(params: {
   return Object.fromEntries(entries.filter((e): e is readonly [string, string] => e !== null));
 }
 
-/** オブジェクトを削除 (写真削除時など)。存在しなくてもエラーにしない。 */
+/** オブジェクトを削除 (レシートの差し替え・記録の削除時)。存在しなくてもエラーにしない。 */
 export async function deleteObject(params: { storagePath: string; familyId: string }): Promise<void> {
   if (!isPathOwnedByFamily(params.storagePath, params.familyId)) {
     throw forbidden('このファイルは削除できません。');

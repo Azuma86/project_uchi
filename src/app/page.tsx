@@ -2,9 +2,9 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser, getSessionContext } from '@/lib/auth/session';
 
 /**
- * 入口。ログイン状態と家族への所属状況で行き先を振り分ける。
+ * 入口。ログイン状態とペアへの所属状況で行き先を振り分ける。
  *  未ログイン        -> /login
- *  家族に未所属      -> /onboarding
+ *  ペアに未所属      -> /onboarding
  *  それ以外          -> /home
  */
 export const dynamic = 'force-dynamic';

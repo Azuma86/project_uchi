@@ -3,23 +3,22 @@ import { getDb } from '@/lib/firebase/admin';
 
 /**
  * Firestore のコレクション参照を 1 箇所にまとめる。
- * パスを文字列で散らかさないことで、家族スコープの付け忘れを防ぐ。
+ * パスを文字列で散らかさないことで、ペアのスコープの付け忘れを防ぐ。
  *
- * データモデル (詳細な設計理由は README「Firestore データモデル」を参照):
+ * データモデル (詳細な設計理由は docs/couple-money-design.md を参照):
  *
- *   users/{userId}                              ... 家族をまたぐユーザー情報
- *   inviteCodes/{code}                          ... 招待コード -> familyId の逆引き
- *   families/{familyId}
- *   families/{familyId}/members/{userId}        ... doc ID = Firebase UID
- *   families/{familyId}/events/{eventId}
- *   families/{familyId}/albums/{albumId}
- *   families/{familyId}/photos/{photoId}        ... アルバムのサブではなく家族直下
- *   families/{familyId}/expenses/{expenseId}
+ *   users/{userId}                                  ... ペアをまたぐユーザー情報
+ *   inviteCodes/{code}                              ... 招待コード -> familyId の逆引き
+ *   families/{familyId}                             ... ペア (カテゴリの担当ルールを含む)
+ *   families/{familyId}/members/{userId}            ... doc ID = Firebase UID (最大 2 人)
+ *   families/{familyId}/transactions/{transactionId}... 支出の記録
+ *   families/{familyId}/recurring/{recurringId}     ... 固定費
+ *   families/{familyId}/settlements/{settlementId}  ... 精算の記録
  *
- * 家族データをすべて families/{familyId} のサブコレクションに置くのが要点。
+ * ペアのデータをすべて families/{familyId} のサブコレクションに置くのが要点。
  * こうすると Security Rules で
  *   match /families/{familyId}/{document=**}
- * のように「家族単位」でまとめて守れる。
+ * のように「ペア単位」でまとめて守れる。
  */
 
 export const db = () => getDb();
@@ -36,15 +35,14 @@ export const familyDoc = (familyId: string) => familiesCol().doc(familyId);
 export const membersCol = (familyId: string) => familyDoc(familyId).collection('members');
 export const memberDoc = (familyId: string, userId: string) => membersCol(familyId).doc(userId);
 
-export const eventsCol = (familyId: string) => familyDoc(familyId).collection('events');
-export const eventDoc = (familyId: string, eventId: string) => eventsCol(familyId).doc(eventId);
+export const transactionsCol = (familyId: string) => familyDoc(familyId).collection('transactions');
+export const transactionDoc = (familyId: string, transactionId: string) =>
+  transactionsCol(familyId).doc(transactionId);
 
-export const albumsCol = (familyId: string) => familyDoc(familyId).collection('albums');
-export const albumDoc = (familyId: string, albumId: string) => albumsCol(familyId).doc(albumId);
+export const recurringCol = (familyId: string) => familyDoc(familyId).collection('recurring');
+export const recurringDoc = (familyId: string, recurringId: string) =>
+  recurringCol(familyId).doc(recurringId);
 
-export const photosCol = (familyId: string) => familyDoc(familyId).collection('photos');
-export const photoDoc = (familyId: string, photoId: string) => photosCol(familyId).doc(photoId);
-
-export const expensesCol = (familyId: string) => familyDoc(familyId).collection('expenses');
-export const expenseDoc = (familyId: string, expenseId: string) =>
-  expensesCol(familyId).doc(expenseId);
+export const settlementsCol = (familyId: string) => familyDoc(familyId).collection('settlements');
+export const settlementDoc = (familyId: string, settlementId: string) =>
+  settlementsCol(familyId).doc(settlementId);

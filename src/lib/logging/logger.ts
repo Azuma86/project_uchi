@@ -36,7 +36,7 @@ export type LogContext = {
   requestId?: string;
   /** Firebase UID */
   userId?: string;
-  /** 操作対象の家族 ID */
+  /** 操作対象のペア ID */
   familyId?: string;
   /** 業務上の操作名 (expense.approve など) */
   action?: string;

@@ -2,49 +2,46 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { getCurrentUser, requireAdminAccess, requireFamilyAccess } from '@/lib/auth/session';
+import { getCurrentUser, getUserProfile, requireFamilyAccess } from '@/lib/auth/session';
 import {
-  changeMemberRole,
   createFamily,
   ensureUserProfile,
   joinFamilyByInviteCode,
   leaveFamily,
+  listMembers,
   regenerateInviteCode,
-  removeMember,
-  setActiveFamily,
+  updateCategoryRules,
   updateDisplayName,
 } from '@/lib/data/families';
-import { getUserProfile } from '@/lib/auth/session';
+import { getHousehold } from '@/lib/data/household';
 import {
-  changeRoleSchema,
   joinFamilySchema,
-  memberActionSchema,
+  updateCategoryRulesSchema,
   updateProfileSchema,
 } from '@/lib/validation/schemas';
 import { normalizeInviteCode } from '@/lib/data/invite-code';
 import { field, toFormState, type FormState } from '@/lib/actions';
-import { unauthenticated } from '@/lib/errors';
+import { conflict, invalidInput, unauthenticated } from '@/lib/errors';
 import { notifySafely } from '@/lib/notifications';
 import { logger } from '@/lib/logging/logger';
-import type { Role } from '@/lib/types';
+import { CATEGORY_IDS, PAIR_MAX_MEMBERS, type CategoryId, type CategoryRule } from '@/lib/types';
 
 /**
- * グループまわりの Server Action。
+ * ペアまわりの Server Action。
  *
  * すべての操作で必ず
  *   1. ログイン確認 (getCurrentUser / requireFamilyAccess)
- *   2. familyId が本人の所属グループかの確認
- *   3. role の確認 (admin 限定操作)
- *   4. 入力バリデーション (Zod)
+ *   2. familyId が本人の所属ペアかの確認
+ *   3. 入力バリデーション (Zod)
  * を行う。クライアントの UI 状態は一切信用しない。
  */
 
 /**
- * グループの表示名。ユーザーには設定させないので自動で付ける。
- * 複数のグループに所属したときの切り替え UI で見分けられればよい。
+ * ペアの名前。ユーザーには設定させないので自動で付ける。
+ * (画面には出さない。ログや管理用に見分けられればよい)
  */
-function defaultGroupName(displayName: string): string {
-  return `${displayName}のグループ`;
+function defaultPairName(displayName: string): string {
+  return `${displayName}のペア`;
 }
 
 async function currentUserOrThrow() {
@@ -53,26 +50,28 @@ async function currentUserOrThrow() {
   return user;
 }
 
+function profileFromToken(user: Awaited<ReturnType<typeof currentUserOrThrow>>) {
+  return {
+    userId: user.uid,
+    displayName:
+      (typeof user.name === 'string' && user.name) || user.email?.split('@')[0] || 'メンバー',
+    email: user.email ?? null,
+    photoUrl: typeof user.picture === 'string' ? user.picture : null,
+  };
+}
+
 export async function createFamilyAction(
   _prev: FormState,
   _formData: FormData,
 ): Promise<FormState> {
   try {
     const user = await currentUserOrThrow();
-
-    const profile = await ensureUserProfile({
-      userId: user.uid,
-      displayName:
-        (typeof user.name === 'string' && user.name) || user.email?.split('@')[0] || 'メンバー',
-      email: user.email ?? null,
-      photoUrl: typeof user.picture === 'string' ? user.picture : null,
-    });
-
+    const profile = await ensureUserProfile(profileFromToken(user));
     await createFamily({
       userId: user.uid,
       displayName: profile.displayName,
       photoUrl: profile.photoUrl,
-      name: defaultGroupName(profile.displayName),
+      name: defaultPairName(profile.displayName),
     });
   } catch (error) {
     return toFormState(error, { action: 'family.create' });
@@ -92,14 +91,7 @@ export async function joinFamilyAction(_prev: FormState, formData: FormData): Pr
       return { error: parsed.error.issues[0]?.message ?? '招待コードを確認してください。' };
     }
 
-    const profile = await ensureUserProfile({
-      userId: user.uid,
-      displayName:
-        (typeof user.name === 'string' && user.name) || user.email?.split('@')[0] || 'メンバー',
-      email: user.email ?? null,
-      photoUrl: typeof user.picture === 'string' ? user.picture : null,
-    });
-
+    const profile = await ensureUserProfile(profileFromToken(user));
     const { familyId } = await joinFamilyByInviteCode({
       userId: user.uid,
       displayName: profile.displayName,
@@ -107,19 +99,22 @@ export async function joinFamilyAction(_prev: FormState, formData: FormData): Pr
       code: parsed.data.inviteCode,
     });
 
-    logger.info('グループに参加しました', {
+    logger.info('ペアに参加しました', {
       userId: user.uid,
       familyId,
       action: 'family.join',
     });
 
+    const members = await listMembers(familyId);
     await notifySafely({
       type: 'family.member_joined',
       familyId,
-      recipients: [],
-      title: '新しいメンバーが参加しました',
-      body: `${profile.displayName} さんが参加しました。`,
-      path: '/settings',
+      recipients: members
+        .filter((member) => member.userId !== user.uid)
+        .map((member) => ({ userId: member.userId })),
+      title: 'パートナーが参加しました',
+      body: `${profile.displayName} さんが参加しました。カテゴリの担当を決めましょう。`,
+      path: '/settings/categories',
     });
   } catch (error) {
     return toFormState(error, { action: 'family.join' });
@@ -129,84 +124,72 @@ export async function joinFamilyAction(_prev: FormState, formData: FormData): Pr
   redirect('/home');
 }
 
+/** 招待コードの再発行。ふたりそろったあとは発行しない (3 人目を招けないため)。 */
 export async function regenerateInviteCodeAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
   try {
     const familyId = field(formData, 'familyId');
-    const session = await requireAdminAccess(familyId);
+    const session = await requireFamilyAccess(familyId);
+    const household = await getHousehold(session.familyId);
+    if (household.members.length >= PAIR_MAX_MEMBERS) {
+      throw conflict('すでにふたりそろっているので、招待コードは発行できません。');
+    }
     const info = await regenerateInviteCode({ familyId, userId: session.userId });
     revalidatePath('/settings');
-    return { success: '招待コードを再発行しました。', data: { code: info.code } };
+    revalidatePath('/home');
+    return { success: '招待コードを発行しました。', data: { code: info.code } };
   } catch (error) {
     return toFormState(error, { action: 'family.invite_code.regenerate' });
   }
 }
 
-export async function changeMemberRoleAction(
+/**
+ * カテゴリの担当を保存する。
+ * フォームからは rule_{カテゴリ} = 担当者の UID または 'split' で届く。
+ */
+export async function updateCategoryRulesAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
   try {
-    const parsed = changeRoleSchema.safeParse({
+    const rawRules: Record<string, string> = {};
+    for (const id of CATEGORY_IDS) {
+      const value = field(formData, `rule_${id}`);
+      if (value) rawRules[id] = value;
+    }
+    const parsed = updateCategoryRulesSchema.safeParse({
       familyId: field(formData, 'familyId'),
-      targetUserId: field(formData, 'targetUserId'),
-      role: field(formData, 'role'),
+      rules: rawRules,
     });
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? '入力内容を確認してください。' };
     }
 
-    const session = await requireAdminAccess(parsed.data.familyId);
-    await changeMemberRole({
-      familyId: parsed.data.familyId,
-      actorUserId: session.userId,
-      actorRole: session.role,
-      targetUserId: parsed.data.targetUserId,
-      nextRole: parsed.data.role as Role,
-    });
-    revalidatePath('/settings');
-    return { success: '権限を変更しました。' };
-  } catch (error) {
-    return toFormState(error, { action: 'family.member.change_role' });
-  }
-}
+    const session = await requireFamilyAccess(parsed.data.familyId);
+    const household = await getHousehold(session.familyId);
 
-export async function removeMemberAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  try {
-    const parsed = memberActionSchema.safeParse({
-      familyId: field(formData, 'familyId'),
-      targetUserId: field(formData, 'targetUserId'),
-    });
-    if (!parsed.success) {
-      return { error: parsed.error.issues[0]?.message ?? '入力内容を確認してください。' };
+    const rules: Partial<Record<CategoryId, CategoryRule>> = {};
+    for (const [categoryId, value] of Object.entries(parsed.data.rules)) {
+      if (!value) continue;
+      if (value === 'split') {
+        rules[categoryId as CategoryId] = { type: 'split' };
+        continue;
+      }
+      // 担当者はペアのメンバーでなければならない (他人の UID を担当にできない)
+      if (!household.memberIds.includes(value)) {
+        throw invalidInput('担当者を選び直してください。');
+      }
+      rules[categoryId as CategoryId] = { type: 'owner', userId: value };
     }
 
-    const session = await requireAdminAccess(parsed.data.familyId);
-    await removeMember({
-      familyId: parsed.data.familyId,
-      actorUserId: session.userId,
-      actorRole: session.role,
-      targetUserId: parsed.data.targetUserId,
-    });
-    revalidatePath('/settings');
-    return { success: 'メンバーを削除しました。' };
+    await updateCategoryRules({ familyId: session.familyId, userId: session.userId, rules });
+    revalidatePath('/', 'layout');
+    return { success: '担当を保存しました。これからの記録に使われます。' };
   } catch (error) {
-    return toFormState(error, { action: 'family.member.remove' });
+    return toFormState(error, { action: 'family.category_rules.update' });
   }
-}
-
-export async function switchFamilyAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  try {
-    const familyId = field(formData, 'familyId');
-    const session = await requireFamilyAccess(familyId);
-    await setActiveFamily({ userId: session.userId, familyId });
-  } catch (error) {
-    return toFormState(error, { action: 'family.switch' });
-  }
-  revalidatePath('/', 'layout');
-  redirect('/home');
 }
 
 export async function updateProfileAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -229,12 +212,12 @@ export async function updateProfileAction(_prev: FormState, formData: FormData):
   }
 }
 
-/** グループから自分自身が抜ける (admin が 1 人のときは不可) */
+/** ペアから自分が抜ける。これまでの記録は残る。 */
 export async function leaveFamilyAction(_prev: FormState, formData: FormData): Promise<FormState> {
   try {
     const familyId = field(formData, 'familyId');
     const session = await requireFamilyAccess(familyId);
-    await leaveFamily({ familyId, userId: session.userId, role: session.role });
+    await leaveFamily({ familyId, userId: session.userId });
   } catch (error) {
     return toFormState(error, { action: 'family.leave' });
   }

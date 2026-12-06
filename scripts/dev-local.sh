@@ -78,7 +78,9 @@ echo "  エミュレータ起動完了 (UI: http://127.0.0.1:4000)"
 # ---------------------------------------------------------------------------
 # シードデータ
 # ---------------------------------------------------------------------------
-SEED_MARKER=.emulator-data/.seeded
+# ふたりのお金アプリに作り替えたときにマーカー名を変えた。
+# 古いシード (家族向け) しか入っていない環境でも、次の起動で一度だけ入れ直される。
+SEED_MARKER=.emulator-data/.seeded-pair
 if [ "$FORCE_SEED" = "1" ] || [ ! -f "$SEED_MARKER" ]; then
   echo "→ シードデータを投入しています..."
   npm run --silent seed
@@ -98,12 +100,9 @@ cat <<'BANNER'
    アプリ          http://localhost:3000
    Emulator UI     http://127.0.0.1:4000
 
-   ログイン (パスワードはすべて password123)
-     おとうさん  dad@example.com   admin
-     おかあさん  mom@example.com   admin
-     はなこ      kid@example.com   member
-
-   招待コード      YAMADA2026
+   ログイン (パスワードはどちらも password123)
+     たろう   taro@example.com
+     はなこ   hanako@example.com
 
    Ctrl+C で両方まとめて終了します
   ────────────────────────────────────────────────

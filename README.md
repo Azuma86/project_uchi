@@ -1,8 +1,9 @@
 # UCHI+ (ウチプラス)
 
-**カレンダー・アルバム・経費申請をひとつにまとめた、招待制のプライベート Web アプリ (PWA)。**
+**ふたりのお金を、かんたんに。カップル・夫婦のための、支出の記録と分担のアプリ (PWA)。**
 
-家族でも、カップルでも、ルームシェアでも — 招待した人だけのグループで使えます。
+家賃・光熱費・食費・日用品などを「どちらが負担するか」をカテゴリごとに決めておくと、
+記録するだけで立替と精算の金額が自動で計算されます。ふたり (2 人) 専用です。
 
 iPhone / Android / PC のブラウザから使えます。ホーム画面に追加すればアプリのように動きます。
 
@@ -46,24 +47,20 @@ iPhone / Android / PC のブラウザから使えます。ホーム画面に追�
 
 | 機能 | 内容 |
 |------|------|
-| **ホーム** | 今日の予定 / 今後の予定 / 承認待ち経費の件数 / 今月の承認済み合計 / 最近の写真 / 各機能へのショートカット |
-| **カレンダー** | 月表示、日別の予定確認、作成・編集・削除、終日予定、場所、メモ、担当者 |
-| **アルバム** | 複数枚アップロード、グリッド表示、アルバム分類、日付順表示、キャプション編集、削除 |
-| **経費申請** | 下書き保存 → 申請 → 管理者が承認/却下。領収書の撮影・添付。取り下げ・再申請・削除 (承認済みも削除可) |
-| **経費集計** | 今月の承認済み / 承認待ち合計、カテゴリ別の内訳、月別の切り替え |
-| **グループ管理** | グループの作成、招待コードによる参加、メンバー一覧、権限 (admin / member) の変更、メンバー削除 |
+| **記録** | 金額 → カテゴリ → 保存の 3 タップ。払った人・日付・メモ・レシート写真。保存する前に「誰の負担か」が見える |
+| **カテゴリの担当** | 12 のカテゴリごとに「たろう / はなこ / 折半」を決める (項目担当型)。担当でない人が払うと自動で立替になる |
+| **負担の変更** | 1 件ごとに「おごり」「今回は折半」「相手の分を立て替えた」に変えられる |
+| **履歴** | 月ごとの合計、ふたりの負担の割合 (2 色のバー)、カテゴリ別、立替あり・未精算での絞り込み |
+| **精算** | 未精算の立替を差し引きして「はなこ → たろう 4,280 円」と 1 本で表示。精算の記録と取り消し |
+| **固定費** | 家賃・光熱費・通信・サブスク・年払いの保険などを登録。引き落とし日を過ぎたら自動で記録。金額が毎回変わるものは入力を促す |
+| **ホーム** | 今月の負担、精算の状況、金額の入力待ち、7 日以内の引き落とし、最近の記録 |
+| **ペア** | ペアの作成、招待コードによる参加 (2 人まで)、表示名と色 |
 | **PWA** | ホーム画面に追加、スタンドアロン表示、オフライン時の案内 |
 
-**権限**
+ふたりは対等で、権限の違いはありません。どちらも記録・編集・精算ができます
+(精算済みの記録だけは、精算を取り消すまで変更できません)。
 
-| | admin (管理者) | member (メンバー) |
-|---|---|---|
-| カレンダーの利用 | ○ | ○ |
-| 写真の利用 | ○ | ○ |
-| 経費の申請 | ○ | ○ |
-| **経費の承認・却下** | ○ | ✕ |
-| **メンバー管理・招待コード発行** | ○ | ✕ |
-| **家族設定の変更** | ○ | ✕ |
+計算のルールと設計の理由は [docs/couple-money-design.md](./docs/couple-money-design.md) にまとめています。
 
 ---
 
@@ -71,7 +68,7 @@ iPhone / Android / PC のブラウザから使えます。ホーム画面に追�
 
 ```mermaid
 graph TB
-    subgraph client["家族の端末"]
+    subgraph client["ふたりの端末"]
         MOBILE(["iPhone / Android<br/>PWA"])
         PC(["PC ブラウザ"])
     end
@@ -82,8 +79,8 @@ graph TB
         end
 
         AUTH["Firebase<br/>Authentication"]
-        FS[("Cloud Firestore<br/>家族データ")]
-        GCS[("Cloud Storage<br/>写真・領収書<br/>非公開バケット")]
+        FS[("Cloud Firestore<br/>ペアのデータ")]
+        GCS[("Cloud Storage<br/>レシート画像<br/>非公開バケット")]
         SM["Secret Manager"]
         LOG["Cloud Logging"]
         MON["Cloud Monitoring"]
@@ -139,22 +136,22 @@ sequenceDiagram
     R-->>B: Set-Cookie __session (HttpOnly, 5日)
 
     Note over B,F: 画面表示 (Server Component)
-    B->>R: GET /expenses (Cookie 付き)
+    B->>R: GET /transactions/{id} (Cookie 付き)
     R->>A: セッション Cookie を検証 → UID
-    R->>F: users / families / members を取得 → role 確定
-    R->>F: その月の経費を取得
-    R->>S: 領収書の署名付き URL を発行 (30分)
+    R->>F: users / families / members を取得 → ペアを確定
+    R->>F: その記録を取得
+    R->>S: レシートの署名付き URL を発行 (30分)
     R-->>B: HTML (署名付き URL 埋め込み済み)
     B->>S: 画像を直接取得 (Cloud Run を経由しない)
 
-    Note over B,F: 承認 (Server Action)
-    B->>R: 承認する
-    R->>R: requireAdminAccess() で admin を確認
-    R->>F: transaction: pending なら approved にする
+    Note over B,F: 精算 (Server Action)
+    B->>R: 精算した
+    R->>R: requireFamilyAccess() でペアへの所属を確認
+    R->>F: transaction: 未精算の立替を読み直して精算済みにする
     R-->>B: 画面を再描画
 ```
 
-### 写真アップロードの流れ
+### レシートのアップロードの流れ
 
 Cloud Run を **画像が通らない** のが要点です。CPU 時間もリクエストサイズ上限も消費しません。
 
@@ -165,14 +162,14 @@ sequenceDiagram
     participant R as Cloud Run
     participant S as Cloud Storage
 
-    B->>B: Canvas で縮小 + WebP 変換<br/>(5MB → 約300KB / EXIF 除去)
-    B->>R: Server Action: 署名付き URL がほしい<br/>(kind, contentType, byteSize)
-    R->>R: 家族への所属を検証<br/>保存先パスをサーバーが生成
+    B->>B: Canvas で縮小 + WebP 変換<br/>(5MB → 数百KB / EXIF 除去)
+    B->>R: Server Action: 署名付き URL がほしい<br/>(contentType, byteSize)
+    R->>R: ペアへの所属を検証<br/>保存先パスをサーバーが生成
     R-->>B: 署名付き PUT URL (10分有効)
     B->>S: PUT 画像本体
-    B->>R: Server Action: 登録して (storagePath)
+    B->>R: Server Action: 記録を保存 (storagePath 付き)
     R->>S: 実物のサイズ・Content-Type を検証
-    R->>R: Firestore にメタデータを登録
+    R->>R: Firestore に記録を保存
     R-->>B: 完了
 ```
 
@@ -187,8 +184,8 @@ sequenceDiagram
 | | |
 |---|---|
 | **役割** | Next.js アプリをコンテナとして実行する |
-| **なぜ使うのか** | **min instances = 0 でゼロまでスケールする**ため、家族が使っていない時間 (1 日の大半) の課金がゼロになる。サーバーの管理・HTTPS 証明書・スケーリングがすべて不要 |
-| **代替** | App Engine (Flexible は常時課金) / GKE (家族アプリには過剰、月 1 万円〜) / Vercel (GCP 学習にならない) |
+| **なぜ使うのか** | **min instances = 0 でゼロまでスケールする**ため、ふたりが使っていない時間 (1 日の大半) の課金がゼロになる。サーバーの管理・HTTPS 証明書・スケーリングがすべて不要 |
+| **代替** | App Engine (Flexible は常時課金) / GKE (ふたりのアプリには過剰、月 1 万円〜) / Vercel (GCP 学習にならない) |
 | **このアプリでの使われ方** | すべての画面と Server Action。`asia-northeast1`、CPU 1 / メモリ 512Mi / 最大 3 インスタンス / concurrency 80。詳細は [ADR 002](./docs/adr/002-cloud-run.md) |
 
 ### Artifact Registry
@@ -204,10 +201,10 @@ sequenceDiagram
 
 | | |
 |---|---|
-| **役割** | 家族・メンバー・予定・写真メタデータ・経費を保存する |
-| **なぜ使うのか** | 従量課金でゼロスケールする。**Security Rules によるデータベース側の防御**が使える。家族 → 予定/写真/経費という階層構造と相性が良い |
+| **役割** | ペア・メンバー・支出の記録・固定費・精算を保存する |
+| **なぜ使うのか** | 従量課金でゼロスケールする。**Security Rules によるデータベース側の防御**が使える。ペア → 記録/固定費/精算という階層構造と相性が良い |
 | **代替** | Cloud SQL (常時課金 + アクセス制御を自作) / Realtime Database (クエリが弱い) / MongoDB Atlas (GCP 外) |
-| **このアプリでの使われ方** | `families/{familyId}/` 配下に家族データを集約。サーバーからは Admin SDK、防御は Security Rules。詳細は [ADR 001](./docs/adr/001-firestore-vs-cloud-sql.md) |
+| **このアプリでの使われ方** | `families/{familyId}/` 配下にペアのデータを集約。サーバーからは Admin SDK、防御は Security Rules。詳細は [ADR 001](./docs/adr/001-firestore-vs-cloud-sql.md) |
 
 ### Firebase Authentication
 
@@ -222,8 +219,8 @@ sequenceDiagram
 
 | | |
 |---|---|
-| **役割** | 写真と領収書の画像を保存する |
-| **なぜ使うのか** | Firestore のドキュメント上限は 1MiB で写真が入らない。大きなファイルを安く置け、署名付き URL で細かくアクセス制御できる |
+| **役割** | レシートの画像を保存する |
+| **なぜ使うのか** | Firestore のドキュメント上限は 1MiB で画像を入れるのに向かない。大きなファイルを安く置け、署名付き URL で細かくアクセス制御できる |
 | **代替** | Firestore に Base64 (不可能) / 外部 CDN (アクセス制御が弱い) |
 | **このアプリでの使われ方** | 非公開バケット。`families/{familyId}/photos|thumbnails|receipts/{uuid}.webp`。署名付き URL でブラウザと直接やり取り。詳細は [ADR 003](./docs/adr/003-storage.md) |
 
@@ -251,7 +248,7 @@ sequenceDiagram
 |---|---|
 | **役割** | アプリのログを集約し、検索・フィルタできるようにする |
 | **なぜ使うのか** | Cloud Run の標準出力が自動転送される。**JSON で出力すれば `severity` や `userId` で絞り込める** |
-| **代替** | Datadog / New Relic (有料、家族アプリには過剰) |
+| **代替** | Datadog / New Relic (有料、ふたりのアプリには過剰) |
 | **このアプリでの使われ方** | `src/lib/logging/logger.ts` が構造化 JSON を出力。個人情報は自動で `[REDACTED]` |
 
 ### Cloud Monitoring
@@ -278,12 +275,12 @@ sequenceDiagram
 
 | サービス | 入れない理由 |
 |---------|------------|
-| GKE / Kubernetes | 家族 3 人のアプリに対して運用コストが釣り合わない (月 1 万円〜) |
+| GKE / Kubernetes | ふたりのアプリに対して運用コストが釣り合わない (月 1 万円〜) |
 | Pub/Sub | 非同期処理が現状ない。通知は同期で足りている |
 | Cloud Tasks | 遅延実行・リトライが必要な処理がない |
 | Memorystore (Redis) | キャッシュが必要なほどのアクセスがない。常時課金 |
 | BigQuery | 分析要件がない。Firestore の集計で足りている |
-| Cloud CDN | 画像は署名付き URL で GCS から直接配信しており、家族数人ではキャッシュの効果が薄い |
+| Cloud CDN | 画像は署名付き URL で GCS から直接配信しており、ふたりではキャッシュの効果が薄い |
 | Cloud Load Balancing | Cloud Run の標準 URL で足りる。LB は最低月 2,000 円程度かかる |
 
 ---
@@ -293,111 +290,122 @@ sequenceDiagram
 ```
 users/{userId}                                  ← Firebase UID
   ├── displayName, email, photoUrl
-  ├── familyIds: [familyId, ...]                ← 所属家族 (非正規化)
+  ├── familyIds: [familyId]                     ← 所属ペア (非正規化)
   └── lastActiveFamilyId
 
 inviteCodes/{code}                              ← 招待コード → familyId の逆引き
   ├── familyId, createdBy, createdAt
   └── expiresAt                                 (クライアントからは一切読めない)
 
-families/{familyId}
+families/{familyId}                             ← ペア (コレクション名は families のまま)
   ├── name, createdBy, createdAt, updatedAt
   ├── inviteCode, inviteCodeExpiresAt
-  ├── memberCount                               ← 非正規化
+  ├── memberCount                               ← 最大 2
+  ├── categoryRules                             ← { rent: { type: 'owner', userId }, dining: { type: 'split' }, ... }
   │
   ├── members/{userId}                          ← ドキュメント ID = Firebase UID
-  │     └── displayName, photoUrl, role, joinedAt
+  │     └── displayName, photoUrl, color ('blue' | 'coral'), joinedAt
   │
-  ├── events/{eventId}
-  │     └── title, description, startAt, endAt, allDay,
-  │         location, assignedUserId, createdBy, createdAt, updatedAt
+  ├── transactions/{transactionId}              ← 支出の記録
+  │     └── date, yearMonth, amount, categoryId, memo, paidBy,
+  │         burdenMode, shares { uid: 円 }, advance, settleStatus, settlementId,
+  │         recurringId, receiptStoragePath, createdBy, createdAt, updatedAt
   │
-  ├── albums/{albumId}
-  │     └── name, description, coverPhotoId, photoCount, createdBy, ...
+  ├── recurring/{recurringId}                   ← 固定費
+  │     └── name, categoryId, paidBy, amount (null = 毎回変わる),
+  │         frequency, dayOfMonth, month, active, lastPostedMonth,
+  │         createdBy, createdAt, updatedAt
   │
-  ├── photos/{photoId}
-  │     └── albumId, storagePath, thumbnailStoragePath, caption,
-  │         takenAt, width, height, byteSize, contentType, uploadedBy, createdAt
-  │
-  └── expenses/{expenseId}
-        └── applicantUserId, purchaseDate, yearMonth, merchant, amount,
-            category, description, receiptStoragePath, status,
-            adminComment, reviewedBy, reviewedAt, createdAt, updatedAt
+  └── settlements/{settlementId}                ← 精算
+        └── fromUserId, toUserId, amount, transactionIds, settledAt, createdBy
 ```
 
-### 設計の要点と、指定された構造から変更した点
+### 設計の要点
 
-**1. 家族データをすべて `families/{familyId}/` のサブコレクションに置いた**
+**1. ペアのデータをすべて `families/{familyId}/` のサブコレクションに置いた**
 
 Security Rules で `families/{familyId}` の階層に対して
 「そのメンバーか」を 1 か所で判定できます。
 クライアントが `familyId` を書き換えても、
-その家族の `members/{自分の uid}` が存在しなければアクセスできません。
-これが家族分離の根拠になっています。
+そのペアの `members/{自分の uid}` が存在しなければアクセスできません。
+これがペアの分離の根拠になっています。
 
-**2. `photos` を `albums` のサブコレクションにしなかった** (変更点)
+コレクション名を `couples` などに変えなかったのは、認証・招待・セッションまわりの
+コードと Rules をそのまま使えるためです。画面では「ペア」と表示しています。
 
-指定では `families/{familyId}/photos/{photoId}` でしたが、これをそのまま採用しています。
-`albums/{albumId}/photos/{photoId}` にしなかった理由は 3 つです。
+**2. 負担額 (`shares`) と立替額 (`advance`) を書き込み時に確定する**
 
-- 「アルバム未分類」の写真を置けなくなる
-- 最も頻繁な操作である「家族の全写真を日付順に見る」に
-  `collectionGroup` クエリが必要になり、Security Rules も書きづらくなる
-- 写真をアルバム間で移動するのが「削除 + 再作成」になる
+記録を保存するときに、カテゴリの担当ルールから各人の負担額と立替額を計算して書き込みます
+(`src/lib/money/shares.ts`。記録画面のプレビューも同じ関数を使います)。
 
-代わりに `photos.albumId` を持ち、複合インデックス
-`(albumId ASC, takenAt DESC)` でアルバム別表示に対応しています。
+- 月の集計や精算が、記録を足し合わせるだけで済む
+- あとから担当ルールを変えても、過去の月の分担が書き換わらない
+- 精算額が、精算した時点の記録と一致し続ける
 
-**3. `expenses.yearMonth` を追加した** (変更点)
+**3. `settleStatus` を 3 つの値で持つ**
 
-`"2026-09"` という文字列を書き込み時に確定させています。
+`'none'` (立替なし) / `'open'` (未精算) / `'settled'` (精算済み)。
+「未精算の立替」を `settleStatus == 'open'` の **等価条件 1 つ** で引けるので、
+複合インデックスが要りません。
 
-- 月次集計を **範囲クエリではなく等価条件 1 つ**で引ける (インデックスが小さい)
+**4. `yearMonth` を書き込み時に確定する**
+
+`"2026-12"` という文字列を JST で確定させています。
+
+- 月次集計を **範囲クエリではなく等価条件 1 つ** で引ける (インデックスが小さい)
 - **タイムゾーンのバグを構造的に防げる**。
   JST 基準の月を書き込み時に 1 回だけ確定するので、
-  「9/30 23:30 の買い物が 10 月に計上される」事故が起きません
+  「11/30 23:30 の買い物が 12 月に計上される」事故が起きません
 
-**4. `users.familyIds` を非正規化した** (変更点)
+**5. 担当ルールをペアのドキュメントに埋め込んだ**
 
-ログイン直後に「この人はどの家族に所属しているか」を知る必要があります。
+カテゴリは 12 個しかなく、記録のたびに必要になります。
+サブコレクションにすると読み取りが増えるだけなので、マップで持たせています。
+
+**6. 固定費の自動記録は、決まった ID で書く**
+
+自動で作る記録の ID を `rec_{固定費ID}_{YYYY-MM}` に固定し、
+固定費の `lastPostedMonth` と合わせて transaction の中で確認します。
+ふたりが同時にホームを開いても、同じ月の分は 1 件しかできません。
+
+**7. `users.familyIds` を非正規化した**
+
+ログイン直後に「この人はどのペアに所属しているか」を知る必要があります。
 これを `collectionGroup('members').where('userId','==',uid)` で探すと
 コストもインデックスも増えるため、ユーザードキュメントに配列で持たせています。
 
 **重要**: この配列はクライアントから書き換えられません
 (Security Rules で `users` への書き込みを全面的に禁止し、
-サーバー経由でのみ更新しています)。書き換えられると任意の家族に「所属」できてしまいます。
+サーバー経由でのみ更新しています)。書き換えられると任意のペアに「所属」できてしまいます。
 
-**5. `inviteCodes` をトップレベルに置いた** (追加)
+**8. `inviteCodes` をトップレベルに置いた**
 
-参加しようとしている人は、まだその家族のメンバーではないので
-`families/{familyId}` を読めません。招待コードから家族を逆引きする必要があります。
+参加しようとしている人は、まだそのペアのメンバーではないので
+`families/{familyId}` を読めません。招待コードからペアを逆引きする必要があります。
 
 このコレクションは **Security Rules で全面的に読み書き禁止** にしてあります。
-読めると総当たりで家族 ID を収集できてしまうためです。
-参加処理は Server Action (Admin SDK) だけが行います。
+読めると総当たりでペアの ID を収集できてしまうためです。
+参加処理は Server Action (Admin SDK) だけが行い、transaction の中で
+メンバーを数え直して 2 人を超えないようにしています。
 
-**6. `memberCount` / `photoCount` を非正規化した**
-
-一覧表示のたびに数え直すと read が増えるため、
-書き込み時に `FieldValue.increment()` で更新しています。
-
-### 経費集計の設計判断
+### 集計の設計判断
 
 「クライアント集計 / aggregate query / 集計用ドキュメント」のうち、
-**「その月の経費を 1 クエリで取得してサーバー側で合計する」** 方式を採用しました。
+**「その月の記録を 1 クエリで取得してサーバー側で合計する」** 方式を採用しました
+(`src/lib/money/balance.ts`)。
 
 | 方式 | 採否 | 理由 |
 |------|------|------|
 | **都度集計** | **採用** | 常に正確。実装が単純。一覧表示に使うデータを使い回すので追加 read がゼロ |
-| aggregate query (`count()`) | **部分採用** | 承認待ち件数 (全画面のバッジ) だけに使用。ドキュメントを読まないので安い |
-| aggregate query (`sum()`) | 不採用 | 一覧表示にどのみち全件必要なので、別クエリを足すと逆にコストが増える |
-| 集計用ドキュメント | 不採用 | 書き込みが重くなり、一度ズレると修復が面倒。家族規模では見合わない |
+| aggregate query (`sum()`) | 不採用 | 一覧表示にどのみち全件必要なので、別クエリを足すと逆にコストが増える。人ごとの負担額 (マップ) も合計できない |
+| 集計用ドキュメント | 不採用 | 書き込みが重くなり、一度ズレると修復が面倒。ふたりの規模では見合わない |
 
-家族の経費は月に多くて数十件です。
+ふたりの支出は月に多くて百件程度です。
 Firestore の無料枠は 1 日 50,000 read なので、
-経費画面を 1 日 100 回開いても無料枠の 6% 程度です。
+履歴を 1 日 100 回開いても無料枠に収まります。
+精算は未精算の立替 (`settleStatus == 'open'`) だけを読みます。精算のたびに締まるので件数は増え続けません。
 
-**見直す条件**: 1 か月の経費が 1,000 件を超えたら集計用ドキュメントを検討します。
+**見直す条件**: 1 か月の記録が 1,000 件を超えたら集計用ドキュメントを検討します。
 詳細は [ADR 006](./docs/adr/006-aggregation.md)。
 
 ### 複合インデックス
@@ -408,13 +416,17 @@ Firestore は「単一フィールドの並び替え」は自動でインデッ�
 
 | コレクション | フィールド | 用途 |
 |------------|-----------|------|
-| photos | albumId ASC, takenAt DESC | アルバム別の写真一覧 |
-| expenses | yearMonth ASC, purchaseDate DESC | 月次の経費一覧 |
-| expenses | yearMonth ASC, status ASC | 月別の承認済み合計 |
-| expenses | status ASC, createdAt DESC | 承認待ち一覧 |
-| expenses | applicantUserId ASC, createdAt DESC | 自分の経費一覧 |
-| expenses | applicantUserId ASC, status ASC, createdAt DESC | 自分の経費をステータスで絞る |
-| expenses | yearMonth ASC, status ASC, createdAt DESC | 月 + ステータスの一覧 |
+| transactions | yearMonth ASC, date DESC | 月ごとの記録の一覧と集計 |
+
+ほかのクエリ (未精算の立替、固定費の一覧、精算の履歴) は
+等価条件 1 つか単一フィールドの並び替えなので、自動のインデックスで足ります。
+
+作り替える前の経費・写真用のインデックスは、次のコマンドで本番から削除できます
+(`--force` を付けると、ファイルに無いインデックスを消します)。
+
+```bash
+firebase deploy --only firestore:indexes --force
+```
 
 ---
 
@@ -426,19 +438,16 @@ Firestore は「単一フィールドの並び替え」は自動でインデッ�
 gs://{PROJECT_ID}-media/                      ← 非公開バケット (公開設定を構成レベルで禁止)
 └── families/
     ├── {familyId}/
-    │   ├── photos/{uuid}.webp                ← 表示用 (長辺 1600px, 品質 0.82)
-    │   ├── thumbnails/{uuid}.webp            ← 一覧用 (長辺 400px, 品質 0.7)
-    │   └── receipts/{uuid}.webp              ← 領収書 (長辺 1400px, 品質 0.8)
+    │   └── receipts/{uuid}.webp              ← レシート (長辺 1400px, 品質 0.8)
     └── {別の familyId}/ ...
 ```
 
 **パスは必ずサーバーが生成します** (`src/lib/storage/paths.ts`)。
-クライアントが指定できるのは「写真か領収書か」だけで、
-家族 ID とファイル名 (UUID) はサーバーが決めます。
+クライアントは保存先を指定できません。ペア ID とファイル名 (UUID) はサーバーが決めます。
 
 ファイル名に元のファイル名を使わない理由:
 
-- 元のファイル名に個人情報が含まれることがある (`田中家_2026年運動会.jpg`)
+- 元のファイル名に個人情報が含まれることがある (`田中_クリニック_領収書.jpg`)
 - 同名ファイルで上書きされる
 - 推測できるファイル名は列挙攻撃の対象になる
 
@@ -449,10 +458,7 @@ gs://{PROJECT_ID}-media/                      ← 非公開バケット (公開�
 | 選択できる形式 | JPEG / PNG / WebP / HEIC / HEIF / GIF | ブラウザ (`accept` 属性) |
 | 保存できる形式 | WebP / JPEG のみ | **サーバー** (署名前と、アップロード後の実物) |
 | 元ファイルの上限 | 25MB | ブラウザ |
-| 写真 (変換後) | 5MB | **サーバー** (署名前 + 実物検証) |
-| サムネイル | 512KB | **サーバー** |
-| 領収書 | 3MB | **サーバー** |
-| 一度の枚数 | 20 枚 | ブラウザ |
+| レシート (変換後) | 3MB | **サーバー** (署名前 + 実物検証) |
 
 **サーバーで 2 回検証しています。**
 
@@ -471,12 +477,9 @@ UCHI+ ではブラウザの Canvas で再エンコードするため、
 **アップロードされる画像から EXIF はすべて失われます**。
 位置情報が Cloud Storage に保存されることはありません。
 
-一方、失いたくない「撮影日時」だけは変換前に JPEG の APP1 セグメントから読み出し、
-Firestore の `takenAt` に保存しています (`src/lib/images/exif.ts`)。
-
 また `createImageBitmap(file, { imageOrientation: 'from-image' })` で
 EXIF の回転情報を反映してから描画しているため、
-iPhone の縦写真が横向きで保存されることもありません。
+縦に撮ったレシートが横向きで保存されることもありません。
 
 ### 署名付き URL (Signed URL)
 
@@ -488,11 +491,11 @@ iPhone の縦写真が横向きで保存されることもありません。
 | **有効期限** | **10 分** (`UPLOAD_URL_TTL_SECONDS`) | **30 分** (`SIGNED_URL_TTL_SECONDS`) |
 | **発行場所** | Server Action `requestUploadTargetAction` | Server Component (ページ描画時) |
 | **署名する内容** | パス + メソッド + Content-Type + 期限 | パス + メソッド + 期限 |
-| **発行前の検証** | 家族への所属、サイズ、形式 | 家族への所属、領収書なら申請者本人か admin か |
+| **発行前の検証** | ペアへの所属、サイズ、形式 | ペアへの所属 |
 
 **発行回数を抑える工夫**
 
-- 一覧ではサムネイルのみ署名する (フル画像は詳細画面だけ)
+- 一覧では署名しない (レシートは記録の詳細・編集画面を開いたときだけ発行する)
 - 発行済み URL をインスタンス内でメモリキャッシュし、期限の 60 秒前まで再利用する
   (`src/lib/storage/gcs.ts` の `readUrlCache`)
 
@@ -563,7 +566,7 @@ Terraform を使う場合は `infra/terraform/storage.tf` の `cors` ブロッ�
 | **3. UI** | 各コンポーネント | 誤操作の防止 (**防御ではない**) |
 
 UI の出し分けは防御ではありません。
-`session.role === 'admin'` は DevTools で書き換えられます。だから 1 と 2 が必要です。
+ボタンを隠しても、DevTools からリクエストは送れます。だから 1 と 2 が必要です。
 
 ### なぜ Security Rules が必要なのか
 
@@ -571,12 +574,12 @@ UI の出し分けは防御ではありません。
 「ならば Security Rules は不要では?」と思えますが、**必要です。**
 
 Firestore は **インターネットに直接公開された API** です。
-ログイン済みの家族の 1 人がブラウザの DevTools で ID トークンを取り出せば、
+ログイン済みのユーザーがブラウザの DevTools で ID トークンを取り出せば、
 このアプリを一切通さずに Firestore を叩けます。
 
 ```js
-// 悪意あるメンバーがブラウザのコンソールで実行できてしまうこと
-await fetch('https://firestore.googleapis.com/v1/projects/.../documents/families/他人の家族/expenses',
+// ログイン済みのユーザーがブラウザのコンソールで実行できてしまうこと
+await fetch('https://firestore.googleapis.com/v1/projects/.../documents/families/他人のペア/transactions',
   { headers: { Authorization: `Bearer ${idToken}` } });
 ```
 
@@ -584,25 +587,25 @@ await fetch('https://firestore.googleapis.com/v1/projects/.../documents/families
 
 ### Security Rules が保証していること
 
-`firebase/firestore.rules` で以下を保証し、`tests/rules/` で **62 件のテスト**で検証しています。
+`firebase/firestore.rules` で以下を保証し、`tests/rules/` で **26 件のテスト**で検証しています。
+
+クライアントに許しているのは「自分のペアのデータを読むこと」だけです。
+書き込みはすべてサーバー (Admin SDK) 経由にしています。負担額・立替額は担当ルールから計算した値で
+なければならず、Rules の中で同じ計算を再現するとずれて精算額が狂うためです。
 
 | 保証 | ルール上の実装 |
 |------|--------------|
 | 未ログインは一切アクセス不可 | `request.auth != null` をすべての判定の前提にする |
-| 所属外の家族のデータは読めない | `exists(families/$(familyId)/members/$(uid))` |
-| **familyId を偽装しても別家族に届かない** | **パス上の familyId** に対してメンバーシップを確認する |
-| member は admin 専用操作ができない | `memberRole(familyId) == 'admin'` |
-| **経費の承認は admin のみ、かつ pending からのみ** | `isAdmin() && resource.data.status == 'pending'` |
-| 審査者を詐称できない | `request.resource.data.reviewedBy == request.auth.uid` |
-| 承認時に金額を改ざんできない | `changedKeysWithin(['status','adminComment','reviewedBy','reviewedAt','updatedAt'])` |
-| 申請済みは申請者でも編集不可 | `resource.data.status in ['draft','rejected']` |
-| 自分で status を approved にできない | `request.resource.data.status in ['draft','pending']` |
-| 申請中は申請者が削除できない (先に取り下げる) | `resource.data.status != 'pending'` |
-| 管理者が 0 人にならない | `memberId != uid()` (自分の降格・削除を禁止) |
+| 所属外のペアのデータは読めない | `exists(families/$(familyId)/members/$(uid))` |
+| **familyId を偽装しても別のペアに届かない** | **パス上の familyId** に対してメンバーシップを確認する |
+| ペアの一覧を取得できない | `families` の `list` を禁止 |
+| **負担額・立替額を直接書き換えられない** | `transactions` への書き込みを全面禁止 |
+| **自分で精算済みにできない** | `transactions` / `settlements` への書き込みを全面禁止 |
+| 担当ルールを直接書き換えられない | `families` への書き込みを全面禁止 |
+| **3 人目を直接追加できない** | `members` への書き込みを全面禁止 (参加はサーバーの transaction で人数を確認) |
 | 招待コードは総当たりできない | `inviteCodes` は読み書き全面禁止 |
 | familyIds を自分で書き換えられない | `users` への書き込みを全面禁止 |
-| 写真の保存先を偽装できない | `storagePath.matches('^families/' + familyId + '/photos/...')` |
-| 未定義パスはすべて拒否 | 最後に `match /{document=**} { allow read, write: if false; }` |
+| 未定義パス (廃止した経費・写真・予定を含む) はすべて拒否 | 最後に `match /{document=**} { allow read, write: if false; }` |
 
 ### 実装しているセキュリティ対策
 
@@ -617,8 +620,10 @@ await fetch('https://firestore.googleapis.com/v1/projects/.../documents/families
 | **ファイルサイズ制限** | 種別ごとに上限。署名前と実物の 2 回チェック |
 | **ランダムなファイル名** | `crypto.randomUUID()`。元のファイル名を使わない |
 | **familyId の検証** | すべての Server Action で `requireFamilyAccess(familyId)` を通す |
-| **admin ロールの検証** | `requireAdminAccess(familyId)` + トランザクション内での再確認 |
-| **IDOR 対策** | すべてのデータ取得を `families/{自分の familyId}/...` スコープで行う。他家族の ID を渡しても「見つからない」になる |
+| **記録の状態の検証** | 精算済みの記録は変更・削除できない。transaction の中で読み直して判定 (`assertCanModifyTransaction`) |
+| **メンバーの検証** | 払った人・カテゴリの担当がペアのメンバーであることをサーバーで確認 |
+| **人数の上限** | 参加処理を transaction で行い、メンバーを数え直して 2 人を超えさせない |
+| **IDOR 対策** | すべてのデータ取得を `families/{自分の familyId}/...` スコープで行う。他のペアの ID を渡しても「見つからない」になる |
 | **パス・トラバーサル対策** | `..` と `//` を拒否、正規表現で形式を固定 (`isPathOwnedByFamily`) |
 | **前方一致の悪用対策** | `families/fam1/` のように末尾スラッシュ付きで比較 (`fam12` が `fam1` にマッチしない) |
 | **秘密情報の分離** | Secret Manager。サービスアカウント鍵をリポジトリに置かない (`.gitignore` 済み) |
@@ -626,11 +631,11 @@ await fetch('https://firestore.googleapis.com/v1/projects/.../documents/families
 | **ログの安全性** | パスワード・トークン・メール・署名付き URL を自動で `[REDACTED]` |
 | **クリックジャッキング** | `X-Frame-Options: DENY` |
 | **MIME スニッフィング** | `X-Content-Type-Options: nosniff` |
-| **検索エンジン対策** | `robots: { index: false }` — 家族専用アプリなのでインデックスさせない |
+| **検索エンジン対策** | `robots: { index: false }` — ふたり専用のアプリなのでインデックスさせない |
 
 ### レート制限 (将来の拡張)
 
-現状はレート制限を実装していません。家族数人の利用では不要なためです。
+現状はレート制限を実装していません。ふたりでの利用では不要なためです。
 必要になった場合は以下の順で検討します。
 
 1. **Cloud Armor** — Cloud Run の前段に置く (要ロードバランサ、月 2,000 円程度)
@@ -642,7 +647,8 @@ await fetch('https://firestore.googleapis.com/v1/projects/.../documents/families
 ### セキュリティ上の注意点 (運用時)
 
 - **招待コードを SNS に貼らない。** 10 桁 (32^10 通り) で推測は困難ですが、
-  漏れたら誰でも家族に参加できます。使い終わったら設定画面から再発行してください
+  パートナーが参加する前に漏れると、別の人が先に参加できてしまいます。
+  ふたりそろえばコードでは参加できなくなります
 - **Cloud Run の URL は公開されています。** URL を知られても
   ログイン画面しか見えませんが、URL 自体を広めないでください
 - **Firebase の API キーに HTTP リファラー制限をかける。**
@@ -657,7 +663,7 @@ await fetch('https://firestore.googleapis.com/v1/projects/.../documents/families
 
 ### サービスアカウントを 2 つに分ける理由
 
-アプリが乗っ取られてもデプロイはできず、CI が漏洩しても家族の写真は読めません。
+アプリが乗っ取られてもデプロイはできず、CI が漏洩してもふたりのレシートは読めません。
 **被害範囲を切り分ける** のが目的です。
 
 ### 1. アプリ実行用: `uchi-plus-run@PROJECT_ID.iam.gserviceaccount.com`
@@ -667,7 +673,7 @@ Cloud Run のリビジョンがこのサービスアカウントとして動き�
 | ロール | スコープ | なぜ必要か | なぜこれ以上広げないか |
 |--------|---------|-----------|---------------------|
 | `roles/datastore.user` | プロジェクト | Firestore の読み書き | `datastore.owner` はインデックス操作やインポート/エクスポートもできてしまう |
-| `roles/storage.objectAdmin` | **バケットのみ** | 写真の作成・読み取り・削除、署名付き URL の生成 | プロジェクト全体に付けると他のバケットも操作できてしまう。`objectViewer` では削除できず、`objectCreator` では読めない |
+| `roles/storage.objectAdmin` | **バケットのみ** | レシート画像の作成・読み取り・削除、署名付き URL の生成 | プロジェクト全体に付けると他のバケットも操作できてしまう。`objectViewer` では削除できず、`objectCreator` では読めない |
 | `roles/secretmanager.secretAccessor` | **各シークレットのみ** | LINE トークンの取得 | プロジェクト全体に付けると将来追加する全シークレットを読めてしまう |
 | `roles/logging.logWriter` | プロジェクト | 構造化ログの出力 | 書き込みのみ。`logging.admin` はログの削除もできてしまう |
 | `roles/monitoring.metricWriter` | プロジェクト | カスタムメトリクスの送信 (将来用) | 書き込みのみ |
@@ -690,7 +696,7 @@ GitHub Actions が Workload Identity Federation を通じて借ります。
 | `roles/datastore.indexAdmin` | プロジェクト | Firestore インデックスのデプロイ |
 | `roles/serviceusage.serviceUsageConsumer` | プロジェクト | firebase-tools が配布前に API の有効状態を確認するため |
 
-**このサービスアカウントは家族のデータを読めません。**
+**このサービスアカウントはふたりのデータを読めません。**
 `datastore.user` も `storage.objectViewer` も付けていないためです。
 
 ### 3. Workload Identity Pool
@@ -756,8 +762,9 @@ npm run dev:local -- --seed     # 起動と同時に入れ直す
 npm run seed                    # 起動中に別ターミナルから入れ直す
 ```
 
-> シードは**何度実行しても同じ状態**になります (シード用の家族データを消してから作り直すため)。
-> 手で作ったデータは、シード用の家族 (`seed-family-yamada`) 以外なら残ります。
+> シードは**何度実行しても同じ状態**になります (シード用のペアのデータを消してから作り直すため)。
+> 手で作ったデータは、シード用のペア (`seed-pair-sato`) 以外なら残ります。
+> 作り替える前の家族向けのシード (`seed-family-yamada`) が残っていれば、それも消します。
 
 ### 個別に起動したい場合
 
@@ -774,59 +781,69 @@ npm run dev
 
 ### シードデータでログインする
 
-| 表示名 | メールアドレス | パスワード | 権限 |
-|--------|--------------|-----------|------|
-| おとうさん | `dad@example.com` | `password123` | admin |
-| おかあさん | `mom@example.com` | `password123` | admin |
-| はなこ | `kid@example.com` | `password123` | member |
+| 表示名 | メールアドレス | パスワード | 色 |
+|--------|--------------|-----------|----|
+| たろう | `taro@example.com` | `password123` | 青 |
+| はなこ | `hanako@example.com` | `password123` | コーラル |
 
-招待コード: `YAMADA2026`
+カテゴリの担当は、家賃・光熱費・サブスク・保険・交通がたろう、食費・日用品・通信がはなこ、
+外食・家具家電・医療・その他が折半です。
 
-シードデータには、予定 6 件、写真 6 枚 (アルバム 1 件)、
-経費 6 件 (draft / pending / approved / rejected をすべて含む) が入っています。
+シードデータには、固定費 6 件 (家賃・電気代・ガス代・通信・サブスク・年払いの保険)、
+先月と今月の支出 14 件 (立替・折半・おごり・レシート付きを含む)、先月分の精算 1 件が入っています。
+先月分は精算済み、今月分は未精算です。
 
 ### 動作確認チェックリスト
 
 ブラウザで一通り触って確認する手順です。
-**権限の違いを見るために、admin と member の 2 つのアカウントを使い分けてください**
-(シークレットウィンドウを使うと 2 つ同時にログインできます)。
+**シークレットウィンドウでもう 1 人をログインさせる** と、ふたりの画面を見比べられます。
 
-**基本 — おとうさん (admin) でログイン**
+**記録と立替 — たろうでログイン**
 
-- [ ] `http://localhost:3000` を開き、`dad@example.com` / `password123` でログイン
-- [ ] ホームに「今日の予定」「承認待ち 1 件」「今月の承認済み合計」「最近の写真」が出る
-- [ ] カレンダーで予定のある日に点が付き、日付をタップすると下に一覧が出る
-- [ ] 「+ 予定を追加」で予定を作れる。終日にすると入力欄が日付だけに変わる
-- [ ] アルバムで写真が日付ごとにまとまって表示される。写真をタップすると拡大される
-- [ ] 経費一覧に 6 件出て、カテゴリ別の内訳バーが表示される
-- [ ] 承認待ちの経費を開くと**領収書の画像**が見え、「承認 / 却下」フォームがある
-- [ ] 承認するとステータスが「承認済み」になり、審査者とコメントが記録される
-- [ ] 設定に**招待コード `YAMADA2026`** が表示され、タップでコピーできる
-- [ ] 設定でメンバーの「管理者に / 一般に」「削除」ボタンが出る
+- [ ] `http://localhost:3000` を開き、`taro@example.com` / `password123` でログイン
+- [ ] ホームに「12月のふたりの支出」(ふたりの負担を 2 色のバーで表示) と「立替の精算」のカードが出る
+- [ ] 下のナビの真ん中「記録」から `1980` → 日用品 を選ぶ。カテゴリのボタンには担当者の色の点が付いている
+- [ ] 保存する前に「はなこの分をたろうが立て替えます」と出る (日用品の担当ははなこ)
+- [ ] 保存するとホームに戻って「記録しました。」と出る。精算の金額が 1,980 円増えている
+- [ ] 「負担を変える・レシートを付ける」を開くと、負担の変更とレシートの撮影 / 選択ができる (選ぶとプレビューが出る)
+- [ ] 履歴で「立替あり」「未精算」の絞り込みが効く。前の月に切り替えると先月分 (精算済み) が見える
+- [ ] 記録を開いて「これはおごりにする」を押すと、立替が消えて精算の金額が減る
+- [ ] 精算済みの記録には「編集」ボタンが出ない (精算を取り消せば出る)
 
-**権限 — はなこ (member) でログイン**
+**精算**
 
-- [ ] 設定に**招待コードが表示されない**
-- [ ] 設定にメンバーの権限変更・削除ボタンが**出ない**
-- [ ] `http://localhost:3000/expenses/review` を直接開くと**経費一覧にリダイレクトされる**
-- [ ] 承認待ちの経費を開いても「承認 / 却下」フォームが**出ない**
-- [ ] 自分で経費を作成 →「申請する」→ ステータスが「承認待ち」になる
-- [ ] 申請済みの経費に「編集する」ボタンが**出ない**(「申請を取り下げる」は出る)
-- [ ] 取り下げると「下書き」に戻り、編集できるようになる
+- [ ] 精算画面に、未精算の立替と「はなこ → たろう ○○円」が出る
+- [ ] 「精算した」を押すと未精算が 0 件になり、過去の精算に追加される。はなこにも同じ内容が見える
+- [ ] 過去の精算の「取り消す」で、含まれていた立替が未精算に戻る
 
-**アップロード (実機で試すと分かりやすい)**
+**固定費**
 
-- [ ] アルバムで「写真を追加」→ 複数選択 → 進捗バーが出て順に登録される
-- [ ] 経費作成で「領収書を撮影 / 選択」→ プレビューが出る
+- [ ] 固定費の一覧に 6 件出て、毎月と年間の合計が出る
+- [ ] 引き落とし日を過ぎた固定費 (金額あり) は、ホームを開いた時点で今月分が記録されている
+- [ ] 金額が空欄の固定費 (電気代・ガス代) は、引き落とし日を過ぎるとホームに「金額の入力をお願いします」と出る
+- [ ] 今日より前の引き落とし日で固定費を追加し「今月分も記録する」をオンにすると、次にホームを開いたときに記録される
+
+**設定**
+
+- [ ] 「カテゴリの担当」で担当を変えられる。変えたあとの記録だけ新しいルールになる (過去の記録は変わらない)
+- [ ] ふたりそろっているので、招待コードは出ない
+
+**ペアの作成と参加 (新しいアカウントで)**
+
+- [ ] ログイン画面から新しいアカウントを作り、ペアを作成すると招待コードが出る
+- [ ] 別のアカウントでそのコードを入力すると参加できる。3 人目は「このペアはすでにふたりそろっています。」で断られる
+
+**アップロード**
+
 - [ ] Emulator UI (`http://127.0.0.1:4000`) の Storage タブに
-      `families/.../photos/{UUID}.webp` として保存されているのが見える
+      `families/.../receipts/{UUID}.webp` として保存されているのが見える
       (元のファイル名ではなく UUID になっていること、サイズが圧縮されていること)
 
 **PWA (スマホで確認)**
 
 - [ ] 同じ Wi-Fi のスマホから `http://<PCのIP>:3000` を開く
       (起動時に表示される `Network:` の URL)
-- [ ] 下部にボトムナビが出て、片手で操作できる
+- [ ] 下部にボトムナビが出て、真ん中の「記録」を片手で押せる
 - [ ] PC ブラウザでウィンドウを広げるとサイドバーに切り替わる
 
 > **注意**: スマホからの「ホーム画面に追加」は HTTPS が必要なため、
@@ -839,11 +856,11 @@ npm run dev
 `http://127.0.0.1:4000` を開くと、
 
 - **Authentication** タブ: 作成されたユーザー
-- **Firestore** タブ: `families/{familyId}/expenses/...` のデータ構造
+- **Firestore** タブ: `families/{familyId}/transactions/...` のデータ構造
 - **Storage** タブ: 保存された画像
 
-が見えます。**アプリの画面と Firestore のドキュメントを見比べる**と、
-データモデルの理解が早いです。
+が見えます。**記録の画面と、Firestore の `shares` / `advance` / `settleStatus` を見比べる** と、
+計算のルールとデータモデルの理解が早いです。
 
 ### エミュレータ利用時の違い
 
@@ -945,7 +962,7 @@ gcloud services enable \
 ```
 
 > `iamcredentials.googleapis.com` は **署名付き URL の生成に必須** です。
-> 忘れると写真の表示・アップロードが失敗します。
+> 忘れるとレシートの表示・アップロードが失敗します。
 
 ### 4. Firebase をプロジェクトに追加する
 
@@ -954,7 +971,7 @@ Firebase Authentication を使うために、GCP プロジェクトに Firebase 
 1. https://console.firebase.google.com/ を開く
 2. 「プロジェクトを追加」→「**既存の Google Cloud プロジェクトを選択**」
 3. 作成した `uchi-plus-prod` を選ぶ
-4. Google Analytics は **不要** (家族アプリなので無効でよい)
+4. Google Analytics は **不要** (ふたりのアプリなので無効でよい)
 
 次に **Web アプリ** を登録します。
 
@@ -1271,9 +1288,10 @@ Firestore を「本番環境モード」で作ると初期ルールが全拒否�
 
 1. Cloud Run の URL をスマホで開く
 2. 「新規登録」からアカウントを作る
-3. 「家族をつくる」で家族を作成する (作成者が admin になります)
-4. 設定画面で招待コードを確認し、家族に共有する
-5. 家族が「招待コードで参加」から参加する
+3. 「ふたりをはじめる」でペアを作成する
+4. 設定画面で招待コードを確認し、パートナーに共有する
+5. パートナーが「招待コードで参加」から参加する (ふたりそろうと招待コードは使えなくなる)
+6. 設定 →「カテゴリの担当」で、家賃・食費などの担当を決める
 
 ---
 
@@ -1417,11 +1435,12 @@ npm ci → lint → typecheck → unit test → JDK 21 → rules test → build
 UCHI+ の `src/lib/logging/logger.ts` は JSON を出力します。
 
 ```ts
-logger.info('経費を審査しました', {
-  userId: session.userId,
-  familyId: session.familyId,
-  action: 'expense.approved',
-  expenseId,
+logger.info('精算しました', {
+  userId: params.userId,
+  familyId: params.familyId,
+  action: 'settlement.create',
+  settlementId: settlementRef.id,
+  count: settlement.transactionIds.length,
 });
 ```
 
@@ -1430,13 +1449,14 @@ logger.info('経費を審査しました', {
 ```json
 {
   "severity": "INFO",
-  "message": "経費を審査しました",
-  "time": "2026-09-04T05:30:00.000Z",
+  "message": "精算しました",
+  "time": "2026-12-06T05:30:00.000Z",
   "service": "uchi-plus",
   "userId": "kX9dP2mQ...",
-  "familyId": "yamada-abc123",
-  "action": "expense.approved",
-  "expenseId": "exp-001"
+  "familyId": "sato-abc123",
+  "action": "settlement.create",
+  "settlementId": "st-001",
+  "count": 12
 }
 ```
 
@@ -1464,14 +1484,14 @@ gcloud logging read \
   'resource.type="cloud_run_revision" AND resource.labels.service_name="uchi-plus" AND severity>=ERROR' \
   --limit=50 --project="$PROJECT_ID"
 
-# 特定の家族の操作を追う
+# 特定のペアの操作を追う
 gcloud logging read \
-  'resource.type="cloud_run_revision" AND jsonPayload.familyId="yamada-abc123"' \
+  'resource.type="cloud_run_revision" AND jsonPayload.familyId="sato-abc123"' \
   --limit=50 --project="$PROJECT_ID"
 
-# 経費の承認だけを見る
+# 精算だけを見る
 gcloud logging read \
-  'resource.type="cloud_run_revision" AND jsonPayload.action="expense.approved"' \
+  'resource.type="cloud_run_revision" AND jsonPayload.action="settlement.create"' \
   --limit=50 --project="$PROJECT_ID"
 
 # リアルタイムで追う
@@ -1502,7 +1522,7 @@ Cloud Run は以下を自動で記録します。
 | **リクエスト数** | `run.googleapis.com/request_count` | 急増は攻撃・クロールの兆候。`response_code_class` で 2xx/4xx/5xx に分解できる |
 | **レイテンシ** | `run.googleapis.com/request_latencies` | p95 が数秒ならコールドスタートが多い |
 | **エラー率** | `request_count` を `response_code_class="5xx"` で絞る | 上昇はアプリの不具合 |
-| **インスタンス数** | `run.googleapis.com/container/instance_count` | **課金に直結**。家族利用なら常時 0〜1 |
+| **インスタンス数** | `run.googleapis.com/container/instance_count` | **課金に直結**。ふたりの利用なら常時 0〜1 |
 | **CPU 使用率** | `container/cpu/utilizations` | 高止まりならメモリ/CPU の見直し |
 | **メモリ使用率** | `container/memory/utilizations` | 100% に近いと OOM で落ちる |
 
@@ -1516,7 +1536,7 @@ gcloud monitoring time-series list \
 ### アラートポリシー
 
 `infra/terraform/monitoring.tf` で 2 つ定義しています。
-家族アプリでは「壊れて気付かない」「課金が膨らむ」の 2 つを押さえれば十分です。
+ふたりのアプリでは「壊れて気付かない」「課金が膨らむ」の 2 つを押さえれば十分です。
 
 **1. 5xx エラー率**
 
@@ -1553,7 +1573,7 @@ Uptime Check を `/api/health` に設定できます。
 ただし **min-instances=0 の場合は注意** が必要です。
 定期的にアクセスすることでインスタンスが起動し続け、
 「使っていない時間は無料」という利点が失われます。
-家族アプリでは設定しないことをおすすめします。
+ふたりのアプリでは設定しないことをおすすめします。
 
 ---
 
@@ -1571,21 +1591,21 @@ Uptime Check を `/api/health` に設定できます。
 
 ### どのサービスで課金が発生しうるか
 
-| サービス | 無料枠 (2026年時点の目安) | 課金ポイント | この家族アプリで気を付けること |
+| サービス | 無料枠 (2026年時点の目安) | 課金ポイント | このアプリで気を付けること |
 |---------|------------------------|-------------|---------------------------|
 | **Cloud Run** | 月 200万リクエスト / 36万 GB秒 / 18万 vCPU秒 | リクエスト数、CPU 時間、メモリ時間 | **min-instances は必ず 0。** 1 にすると常時課金 (月 1,000 円前後)。**CPU always allocated を有効にしない。** max-instances を小さく (暴走時の歯止め) |
 | **Firestore** | 1日 5万 read / 2万 write / 2万 delete / 1GiB 保存 | **読んだドキュメント数**、書き込み数、保存量 | 一覧に `limit` を付ける。件数だけなら `count()`。リアルタイムリスナーを使わない (放置タブが read を積む) |
 | **Cloud Storage** | 5GB (US リージョンのみ) / 東京は無料枠なし | 保存量、ネットワーク送信、オペレーション数 | **必ず圧縮してから保存** (5MB→300KB)。サムネイルを分けて一覧の転送量を減らす。バージョニングの古い世代をライフサイクルで削除 |
-| **Firebase Authentication** | 月 5万認証 (Identity Platform 版) | 認証回数、SMS (未使用) | 家族数人なら確実に無料枠内 |
+| **Firebase Authentication** | 月 5万認証 (Identity Platform 版) | 認証回数、SMS (未使用) | ふたりなら確実に無料枠内 |
 | **Secret Manager** | 6シークレットバージョン / 月 1万アクセス | 保管数、アクセス数 | 環境変数として注入すればアクセスは起動時のみ。`getSecret()` は 5 分キャッシュ |
 | **Artifact Registry** | 0.5GB | 保存量、ネットワーク送信 | **イメージは 1 つ 150〜300MB。放置すると無料枠を超える。** クリーンアップポリシーで自動削除 (直近10世代/30日) |
 | **Cloud Logging** | 月 50GiB 取り込み | 取り込み量、保持期間の延長 | `LOG_LEVEL=debug` にしない。ヘルスチェックのログを除外 |
 | **Cloud Monitoring** | GCP の標準メトリクスは無料 | カスタムメトリクス、API 呼び出し | 標準メトリクスのみ使用。**Uptime Check は min-instances=0 を無意味にするので使わない** |
-| **ネットワーク** | 同一リージョン内は無料 | リージョン間・インターネットへの送信 | **すべて asia-northeast1 に揃える。** 写真は GCS から直接配信し Cloud Run を経由させない |
+| **ネットワーク** | 同一リージョン内は無料 | リージョン間・インターネットへの送信 | **すべて asia-northeast1 に揃える。** 画像は GCS から直接配信し Cloud Run を経由させない |
 | **IAM / Workload Identity** | 無料 | — | — |
 | **GitHub Actions** | パブリック無制限 / プライベート月 2,000 分 | 実行時間 | 1 回のデプロイで 3〜5 分程度 |
 
-### 想定コスト (家族 4 人、月間の目安)
+### 想定コスト (ふたり、月間の目安)
 
 | 項目 | 想定 | 概算 |
 |------|------|------|
@@ -1593,12 +1613,12 @@ Uptime Check を `/api/health` に設定できます。
 | Firestore read | 1 日 500 read × 30 日 = 15,000 read | **無料枠内** (1 日 5万) |
 | Firestore write | 月 500 write | **無料枠内** |
 | Firestore 保存 | 数十 MB | **無料枠内** (1GiB) |
-| Cloud Storage 保存 | 写真 1,000 枚 × 400KB ≒ 400MB | **月 10 円程度** (東京は無料枠なし) |
-| Cloud Storage 送信 | 月 2GB | **月 30 円程度** |
+| Cloud Storage 保存 | レシート 年 1,000 枚 × 200KB ≒ 200MB | **月 数円** (東京は無料枠なし) |
+| Cloud Storage 送信 | 月 数百 MB | **月 10 円未満** |
 | Artifact Registry | 300MB × 10 世代 = 3GB | **月 30 円程度** |
 | Firebase Auth | 月 200 認証 | **無料枠内** |
 | Cloud Logging | 月 100MB | **無料枠内** |
-| **合計** | | **月 100 円前後** |
+| **合計** | | **月 50 円前後** |
 
 **注意**: 東京リージョンの Cloud Storage には Always Free の無料枠がありません
 (US の一部リージョンのみ 5GB 無料)。それでも数十円程度です。
@@ -1610,7 +1630,7 @@ Uptime Check を `/api/health` に設定できます。
 | **min-instances を 1 以上にする** | 月 1,000 円前後の固定費 | コールドスタートが気になっても、まず `startup_cpu_boost` で様子を見る |
 | **CPU always allocated を有効にする** | 待機中も CPU 課金 | バックグラウンド処理が無いなら不要 |
 | **リアルタイムリスナー (`onSnapshot`) を使う** | タブを開いたままにすると read が積み上がる | 本アプリはサーバー読み取りのみで使っていない |
-| **圧縮せずに写真を保存する** | 保存量と転送量が 15 倍 | ブラウザ側で必ず圧縮 (実装済み) |
+| **圧縮せずに画像を保存する** | 保存量と転送量が 15 倍 | ブラウザ側で必ず圧縮 (実装済み) |
 | **古い Docker イメージを消さない** | 無料枠 0.5GB をすぐ超える | クリーンアップポリシー (設定済み) |
 
 ### 必ずやること: 予算アラート
@@ -1629,9 +1649,10 @@ Uptime Check を `/api/health` に設定できます。
 ## テスト
 
 ```bash
-npm test                  # ユニットテスト (104 件、エミュレータ不要、約 1 秒)
-npm run test:rules        # Security Rules テスト (62 件)
-npm run test:integration  # データ層の統合テスト (52 件)
+npm test                  # ユニットテスト (105 件、エミュレータ不要、約 1 秒)
+npm run test:rules        # Security Rules テスト (26 件)
+npm run test:integration  # データ層の統合テスト (39 件)
+npm run test:emulator     # Security Rules + 統合テスト
 npm run test:all          # 全部
 ```
 
@@ -1646,12 +1667,12 @@ npm run test:all          # 全部
 
 | ファイル | 検証内容 |
 |---------|---------|
-| `datetime.test.ts` | UTC ↔ JST 変換、日付境界 (UTC 15:00 = JST 翌日 0:00)、月グリッド、相対表現 |
+| `money.test.ts` | **負担額と立替の計算** (担当・折半・おごり・端数・相手が未参加)、精算の差し引き、月の集計、固定費の引き落とし日 (月末の丸め・年払い) と記録済みの判定 |
+| `datetime.test.ts` | UTC ↔ JST 変換、日付境界 (UTC 15:00 = JST 翌日 0:00)、月の日数、相対表現 |
 | `format.test.ts` | 円表示、全角数字を含む金額パース、バイト数表示 |
-| `permissions.test.ts` | 承認・編集・削除の可否、最後の管理者の保護 |
-| `validation.test.ts` | Zod スキーマ、パス・トラバーサル拒否、金額・カテゴリの検証 |
-| `storage-paths.test.ts` | 家族スコープの判定、前方一致の悪用防止 (`fam12` ≠ `fam1`) |
-| `calendar-grouping.test.ts` | 日をまたぐ予定のグループ化 (JST 基準) |
+| `permissions.test.ts` | 精算済みの記録の変更禁止、おごりにできる条件 |
+| `validation.test.ts` | Zod スキーマ (記録・固定費・担当ルール)、パス・トラバーサル拒否 |
+| `storage-paths.test.ts` | ペアのスコープの判定、前方一致の悪用防止 (`fam12` ≠ `fam1`) |
 
 ### Security Rules テスト (`tests/rules/`)
 
@@ -1660,46 +1681,41 @@ Firebase Emulator に実際のルールを読み込ませ、
 
 主な検証項目:
 
-- 未ログインユーザーは家族・予定・経費・ユーザー情報を一切読めない
-- 別家族のユーザーは、家族ドキュメント・経費・予定・メンバー一覧を読めない
-- `familyId` フィールドを偽装しても別家族には書き込めない
-- member はメンバーを削除できない / 自分を admin に昇格できない
-- **member は経費を承認できない**
-- **admin は承認待ちの経費を承認・却下できる**
-- reviewedBy を他人の名前で書けない (詐称防止)
-- 承認と同時に金額を書き換えられない
-- 下書きをいきなり承認できない / 承認済みを二重承認できない
-- 申請済みは申請者でも編集できない
-- 申請中の経費は申請者が直接削除できない (先に取り下げる)
-- admin は承認済みの経費も削除できる
+- 未ログインユーザーはペアのデータを一切読めない
+- メンバーは自分のペア・記録・固定費・精算を読める
+- 別のペアのユーザーは、ペア・メンバー・記録・固定費・精算を読めない
+- 負担額を書き換えて立替を消すことはできない
+- 自分で精算済みにする / 精算の記録を作ることはできない
+- 担当ルールを直接書き換えられない
+- 3 人目のメンバーを直接追加できない / 自分をメンバーとして書き込んで別のペアに入れない
 - 招待コードはクライアントから読めない
 - `users.familyIds` を自分で書き換えられない
-- ルールに書かれていないコレクションは読み書きできない
+- 廃止した経費・写真・アルバム・予定のコレクションは読み書きできない
 
 ### 統合テスト (`tests/integration/`)
 
 Firestore と Cloud Storage のエミュレータに実際に読み書きし、
 Security Rules では表現できない部分を検証します。
 
-**家族・経費・カレンダー** (`family-and-expenses.test.ts`)
+**ペアとお金** (`pair-and-money.test.ts`)
 
-- **トランザクションによる二重承認の防止** (2 人の admin が同時に押しても片方だけ成功)
-- 非正規化フィールドの整合性 (`memberCount`, `familyIds`, `photoCount`, `yearMonth`)
-- 集計結果の正しさ (ステータス別・カテゴリ別)
-- 招待コードの再発行で古いコードが無効になること
-- 最後の管理者は降格も脱退もできないこと
-- 却下 → 修正 → 再申請で審査記録がリセットされること
-- 終日予定が JST の 0:00〜翌日 0:00 で保存されること
-- 別家族の経費 ID を指定しても取得できないこと
+- **ペアは 2 人まで** (招待コードがあっても 3 人目は参加できない。二重参加もできない)
+- 参加した人に、使われていない色が割り当てられること。ひとりが抜けたあとに入った人にも、空いた色が割り当てられること
+- 書き込み時に負担額・立替額・`settleStatus` が確定し、`yearMonth` が JST で決まること
+- 担当ルールを変えても過去の記録は変わらないこと
+- 精算で未精算の立替がまとめて精算済みになり、取り消すと元に戻ること
+- 精算済みの記録は編集・削除・おごりにできないこと
+- **固定費の自動記録が二重にならないこと** (何度呼んでも 1 か月 1 件。削除しても作り直さない)
+- 金額が毎回変わる固定費は自動で記録せず、金額を入力すると記録済みになること
+- 「今月分も記録する」の有無で今月分の扱いが変わること
 
-**Cloud Storage と写真** (`storage-and-photos.test.ts`)
+**レシート画像** (`receipts-storage.test.ts`)
 
 - 保存先パスをサーバーが生成し、毎回異なる UUID になること
 - 許可されていない形式・サイズ超過を拒否すること
 - **申告と異なる巨大ファイルをアップロードされたら、検証で弾いてオブジェクトを削除すること**
-- 別家族のパスに対する検証・読み取り・削除がすべて拒否されること
-- 写真の削除で Firestore と Cloud Storage の両方から消えること
-- アルバム移動で両方の枚数が調整されること
+- 別のペアのパスに対する検証・読み取り・削除がすべて拒否されること
+- 記録の削除・レシートの差し替えで、古い画像が Cloud Storage に残らないこと
 
 > **注意**: 統合テストは実行のたびにエミュレータの Firestore を空にします。
 > シードデータで手動確認している最中に実行すると消えるので、
@@ -1873,7 +1889,8 @@ gcloud iam workload-identity-pools providers describe github-provider \
 | エミュレータのポートが使用中 | `lsof -ti:8080 \| xargs kill` などで解放。`firebase.json` でポート変更も可 |
 | `Firestore has already been initialized` | ホットリロード時の既知の問題。修正済み (`globalThis` で保持) |
 | シードデータが消えた | 統合テストがエミュレータを空にする。`npm run seed` で再投入 |
-| 写真がアップロードできない (ローカル) | Storage エミュレータが起動しているか確認 (`--only auth,firestore,storage`) |
+| レシートがアップロードできない (ローカル) | Storage エミュレータが起動しているか確認 (`--only auth,firestore,storage`) |
+| 古いシードのユーザー (`dad@example.com` など) でログインできてしまう | 作り替える前のエミュレータのデータが残っている。`npm run seed` で入れ直すと古いシードも消える。まっさらにするなら `.emulator-data/` を消して `npm run dev:local` |
 
 ---
 
@@ -1888,14 +1905,15 @@ UCHI+/
 │   │   ├── globals.css                     # Tailwind + デザイントークン
 │   │   ├── manifest.ts                     # PWA マニフェスト
 │   │   ├── (auth)/login/                   # ログイン画面
-│   │   ├── onboarding/                     # 家族の作成 / 参加
+│   │   ├── onboarding/                     # ペアの作成 / 参加
 │   │   ├── (app)/                          # ログイン必須のエリア
 │   │   │   ├── layout.tsx                  # requireSession() で一括保護
-│   │   │   ├── home/                       # ダッシュボード
-│   │   │   ├── calendar/                   # カレンダー
-│   │   │   ├── album/                      # アルバム
-│   │   │   ├── expenses/                   # 経費 (一覧/詳細/編集/承認)
-│   │   │   └── settings/                   # 設定・メンバー管理
+│   │   │   ├── home/                       # ホーム (負担・精算・入力待ち・引き落とし予定)
+│   │   │   ├── add/                        # 記録 (すばやい入力)
+│   │   │   ├── transactions/               # 履歴 / 記録の詳細・編集
+│   │   │   ├── settle/                     # 精算
+│   │   │   ├── fixed-costs/                # 固定費
+│   │   │   └── settings/                   # 設定・カテゴリの担当
 │   │   └── api/
 │   │       ├── auth/session/               # セッション Cookie の発行/破棄
 │   │       ├── health/                     # ヘルスチェック
@@ -1903,35 +1921,37 @@ UCHI+/
 │   │       └── dev-upload/                 # アップロード (エミュレータ時のみ)
 │   │
 │   ├── components/
-│   │   ├── ui/                             # Button / Card / Field / Badge / Avatar
+│   │   ├── ui/                             # Button / Card / Field / Badge / Avatar / MemberDot
 │   │   ├── nav/                            # BottomNav / Sidebar / AppHeader
 │   │   ├── providers/                      # RuntimeConfig / Session の Context
 │   │   └── pwa/                            # Service Worker の登録
 │   │
 │   ├── features/                           # 機能単位のコンポーネントと Server Actions
 │   │   ├── auth/                           # ログインフォーム / ログアウト
-│   │   ├── family/                         # 家族作成・参加・メンバー管理
-│   │   ├── calendar/                       # 月表示 / 予定フォーム
-│   │   ├── album/                          # アップローダ / 写真編集
-│   │   ├── expenses/                       # 経費フォーム / 承認パネル
-│   │   └── uploads/                        # 署名付き URL の発行 (共通)
+│   │   ├── family/                         # ペアの作成・参加・カテゴリの担当
+│   │   ├── transactions/                   # 記録画面 / 一覧の行 / レシート
+│   │   ├── money/                          # 負担のバー
+│   │   ├── settle/                         # 精算と取り消し
+│   │   ├── fixed-costs/                    # 固定費フォーム
+│   │   └── uploads/                        # 署名付き URL の発行
 │   │
 │   └── lib/
 │       ├── env.ts                          # 環境変数の集約 (公開設定と秘密の分離)
 │       ├── constants.ts                    # アプリ名・タイムゾーン・通貨
 │       ├── types.ts                        # ドメイン型
 │       ├── firebase/                       # admin.ts / client.ts / converters.ts
-│       ├── auth/session.ts                 # セッションと家族アクセスの検証
-│       ├── data/                           # Firestore アクセス (families/events/photos/expenses)
+│       ├── auth/session.ts                 # セッションとペアへのアクセスの検証
+│       ├── data/                           # Firestore アクセス (families/transactions/recurring/settlements)
+│       ├── money/                          # ★ 負担額・立替・精算・固定費の計算 (純粋関数)
+│       ├── members.ts                      # 表示用のメンバー (あなた / 相手・色)
 │       ├── storage/                        # 署名付き URL / パス生成と検証
-│       ├── permissions/                    # 権限判定 (純粋関数)
+│       ├── permissions/                    # 記録を変更できるかの判定 (純粋関数)
 │       ├── validation/                     # Zod スキーマ / アップロード制限
 │       ├── datetime/                       # JST ↔ UTC 変換
-│       ├── calendar/                       # 予定の日別グループ化 (純粋関数)
-│       ├── images/                         # ブラウザ側の圧縮 / EXIF 読み取り
+│       ├── images/                         # ブラウザ側の圧縮
 │       ├── logging/                        # 構造化ロガー
 │       ├── notifications/                  # 通知の抽象化 (Console / LINE)
-│       ├── ocr/                            # OCR の抽象化 (Dummy / Vision)
+│       ├── ocr/                            # OCR の抽象化 (Dummy / Vision、フェーズ 2 で使う)
 │       ├── secrets/                        # Secret Manager
 │       ├── errors/                         # AppError と ActionResult
 │       └── format/                         # 円表示・バイト数表示
@@ -1946,17 +1966,18 @@ UCHI+/
 │   └── gcs-cors.json                       # バケットの CORS 設定
 │
 ├── tests/
-│   ├── unit/                               # ユニットテスト (104 件)
-│   ├── rules/                              # Security Rules テスト (62 件)
-│   ├── integration/                        # データ層の統合テスト (52 件)
+│   ├── unit/                               # ユニットテスト (105 件)
+│   ├── rules/                              # Security Rules テスト (26 件)
+│   ├── integration/                        # データ層の統合テスト (39 件)
 │   └── stubs/                              # server-only のスタブ
 │
 ├── scripts/
 │   ├── seed.ts                             # 開発用データの投入
 │   ├── generate-icons.mjs                  # PWA アイコンの生成
-│   └── seed-assets/                        # シード用のダミー画像
+│   └── seed-assets/                        # シード用のダミーのレシート画像
 │
 ├── docs/
+│   ├── couple-money-design.md              # ★ ふたりのお金アプリの設計 (計算のルール・画面・データ)
 │   ├── gcp-learning.md                     # ★ GCP 入門 (16 章)
 │   └── adr/                                # 設計判断の記録
 │
@@ -1982,7 +2003,7 @@ UCHI+/
 | `FIREBASE_AUTH_DOMAIN` | ○ | `PROJECT_ID.firebaseapp.com` |
 | `FIREBASE_APP_ID` | ○ | Firebase Web アプリの App ID |
 | `FIREBASE_MESSAGING_SENDER_ID` | | Cloud Messaging の Sender ID |
-| `GCS_BUCKET` | ○ | 写真・領収書を保存するバケット名 |
+| `GCS_BUCKET` | ○ | レシート画像を保存するバケット名 |
 | `APP_URL` | ○ | アプリの公開 URL (メールリンクのリダイレクト先) |
 | `SESSION_COOKIE_MAX_AGE_SECONDS` | | セッションの有効期間 (既定 5 日) |
 | `SIGNED_URL_TTL_SECONDS` | | 閲覧用署名付き URL の有効期間 (既定 30 分) |
@@ -2007,45 +2028,54 @@ UCHI+/
 
 ## 設計判断の記録 (ADR)
 
+アプリの設計 (計算のルール・画面・データモデル) は
+[docs/couple-money-design.md](./docs/couple-money-design.md) にまとめています。
+以下はインフラと技術の選択の記録です。
+
 | # | タイトル |
 |---|---------|
 | [001](./docs/adr/001-firestore-vs-cloud-sql.md) | なぜ Cloud SQL ではなく Firestore を採用したか |
 | [002](./docs/adr/002-cloud-run.md) | なぜ Cloud Run を採用したか |
-| [003](./docs/adr/003-storage.md) | なぜ写真を Firestore ではなく Cloud Storage に保存するか |
+| [003](./docs/adr/003-storage.md) | なぜ画像を Firestore ではなく Cloud Storage に保存するか (写真のときの記録。いまはレシートに当てはまる) |
 | [004](./docs/adr/004-auth.md) | なぜ Firebase Authentication を使用するか |
 | [005](./docs/adr/005-security.md) | Security Rules と IAM をどう使い分けるか |
-| [006](./docs/adr/006-aggregation.md) | 経費の集計をどう実装するか |
+| [006](./docs/adr/006-aggregation.md) | 集計をどう実装するか (経費のときの記録。考え方はいまの記録の集計にも当てはまる) |
 
 ---
 
 ## 未実装・今後の拡張
 
+### フェーズ 2 (予定)
+
+| 機能 | 内容 | 拡張ポイント |
+|------|------|------------|
+| **レポート** | 月ごとの推移、カテゴリ別の前月比、年間の固定費 | `summarizeMonth()` を月の範囲で回す。件数が増えたら月別の集計ドキュメントを検討 |
+| **お金のカレンダー** | 引き落とし日・給料日・精算日を月のカレンダーに並べる | 固定費の `dueDayKey()` / `upcomingPayments()` をそのまま使える |
+| **個人の記録 (`/me`)** | 自分だけが見られる支出。相手からは見えない | `users/{uid}/personal/...` に置き、Rules で本人だけに限定する |
+| **レシートの読み取り (OCR)** | 写真から金額と日付を入れる | `ReceiptOcrService` インターフェース実装済み。`OCR_DRIVER=vision` |
+| **通知と定期実行** | 「今月の電気代はいくら?」「精算がたまっています」 | Cloud Scheduler → Cloud Run のエンドポイントで固定費の記録と通知。`NOTIFICATION_DRIVER=line` |
+| カテゴリの追加・並べ替え | 最初の 12 個以外を作れるようにする | `categoryRules` と同じくペアのドキュメントに持たせる |
+
 ### 意図的に実装していないもの
 
 | 項目 | 理由 | 拡張ポイント |
 |------|------|------------|
-| **繰り返し予定** | MVP の範囲外 | `events` に `recurrenceRule` (RFC 5545) を足し、展開ロジックを `src/lib/calendar/` に追加 |
-| **領収書 OCR** | 初期版では不要 | `ReceiptOcrService` インターフェース実装済み。`OCR_DRIVER=vision` に切り替えて `src/lib/ocr/vision.ts` を実装 |
-| **LINE 通知** | 初期版では不要 | `NotificationService` インターフェース実装済み。`NOTIFICATION_DRIVER=line` に切り替え。`users.lineUserId` の保存が必要 |
+| **3 人以上のグループ** | ふたりに限定することで、精算が 1 本の矢印で済む | 割り勘アプリとして別に設計する |
+| **負担比率の目安 (50:50 など)** | 項目担当型では比率は結果であって目標ではない | — |
+| **アプリ内の送金** | お金の受け渡しはアプリの外で行い、記録だけを持つ | — |
 | **LINE ログイン** | 初期版では不要 | カスタムトークン方式で追加可能 ([ADR 004](./docs/adr/004-auth.md) に手順あり) |
 | **Push 通知** | iOS の Web Push は制約が多い | Firebase Cloud Messaging + Service Worker |
-| **Google カレンダー連携** | MVP の範囲外 | Google Calendar API + OAuth |
-| **本格的なオフライン対応** | 家計・予定は最新であるべき | 現状は静的アセットのキャッシュとオフライン案内のみ |
-| **レート制限** | 家族数人では不要 | Cloud Armor / Firebase App Check / Firestore でのカウント |
-| **写真の無限スクロール** | 最新 60 枚で足りている | `listPhotos` に `startAfterTakenAt` を実装済み |
-| **予定の担当者による絞り込み** | 複合インデックスが増える | `(assignedUserId, startAt)` のインデックス追加 |
-| **多言語対応** | 家族専用のため日本語のみ | `next-intl` などを導入 |
+| **本格的なオフライン対応** | お金の記録は最新であるべき | 現状は静的アセットのキャッシュとオフライン案内のみ |
+| **レート制限** | ふたりでは不要 | Cloud Armor / Firebase App Check / Firestore でのカウント |
+| **多言語対応** | 日本語のみ | `next-intl` などを導入 |
 | **ダークモード** | MVP の範囲外 | CSS 変数を `prefers-color-scheme` で切り替え |
 
 ### 将来追加できる機能
 
-- 買い物リストの共有
-- 家事の当番表
-- 子どものおこづかい帳
-- 家族の連絡帳 (伝言板)
-- 経費の月次レポートの PDF 出力
-- 写真の顔認識によるアルバム自動分類 (Cloud Vision API)
-- 家計の予算設定と超過アラート
+- 予算の設定と超過のお知らせ
+- 貯金の目標 (旅行・引っ越しなど) の共有
+- 月次レポートの PDF / CSV 出力
+- 銀行・カードの明細の取り込み
 
 ---
 

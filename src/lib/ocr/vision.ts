@@ -21,7 +21,7 @@ import { EMPTY_OCR_RESULT, type ReceiptOcrResult, type ReceiptOcrService } from 
  *   - 日付は YYYY/MM/DD, YY年M月D日 などの正規表現で抽出
  *
  * 課金ポイント: Vision API は月 1,000 ユニットまで無料、その先は従量課金。
- * 家族で月数十枚なら無料枠に収まる想定。
+ * ふたりで月数十枚なら無料枠に収まる想定。
  */
 export class GoogleCloudVisionReceiptOcrService implements ReceiptOcrService {
   async analyzeReceipt(filePath: string): Promise<ReceiptOcrResult> {

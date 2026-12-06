@@ -126,6 +126,28 @@ export function shiftMonthKey(monthKey: string, delta: number): string {
   return `${String(shiftedYear).padStart(4, '0')}-${String(shiftedMonth).padStart(2, '0')}`;
 }
 
+/**
+ * "2026-02" → 28。
+ * 日付キーは JST の暦をそのまま表しているので、タイムゾーンを持ち込まず
+ * UTC の暦として計算する (実行環境のタイムゾーンに左右されない)。
+ */
+export function daysInMonthKey(monthKey: string): number {
+  const [yearPart, monthPart] = monthKey.split('-');
+  return new Date(Date.UTC(Number(yearPart), Number(monthPart), 0)).getUTCDate();
+}
+
+/** "2026-12-30" + 3 → "2027-01-02" (日付キーどうしの計算。時刻は扱わない) */
+export function addDaysToDayKey(dayKey: string, days: number): string {
+  const [y, m, d] = dayKey.split('-').map(Number);
+  const date = new Date(Date.UTC(y!, m! - 1, d! + days));
+  return date.toISOString().slice(0, 10);
+}
+
+/** "2026-12-30" → "2026-12" */
+export function monthKeyOfDayKey(dayKey: string): string {
+  return dayKey.slice(0, 7);
+}
+
 export function isValidMonthKey(value: string): boolean {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }

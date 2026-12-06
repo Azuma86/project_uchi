@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // パスに含まれる familyId が本人の所属家族かを必ず確認する (IDOR 対策)
+    // パスに含まれる familyId が本人の所属ペアかを必ず確認する (IDOR 対策)
     await requireFamilyAccess(match[1]!);
     const { buffer, contentType } = await downloadObject({
       storagePath,

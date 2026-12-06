@@ -7,11 +7,11 @@
  */
 
 export type NotificationType =
-  | 'expense.submitted' // 申請された -> admin へ
-  | 'expense.approved' // 承認された -> 申請者へ
-  | 'expense.rejected' // 却下された -> 申請者へ
-  | 'calendar.tomorrow' // 明日の予定 -> 家族全員へ
-  | 'family.member_joined';
+  | 'transaction.created' // パートナーが記録した -> もう一方へ
+  | 'settlement.created' // 精算した -> もう一方へ
+  | 'settlement.undone' // 精算を取り消した -> もう一方へ
+  | 'recurring.amount_needed' // 金額が毎回変わる固定費の入力依頼 (フェーズ 2)
+  | 'family.member_joined'; // パートナーが参加した -> 作った人へ
 
 export type NotificationRecipient = {
   userId: string;

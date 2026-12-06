@@ -7,11 +7,11 @@ import { invalidInput, actionError, actionOk, type ActionResult } from '@/lib/er
 import { logger } from '@/lib/logging/logger';
 
 /**
- * 署名付きアップロード URL の発行 (写真・領収書で共通)。
+ * 署名付きアップロード URL の発行 (レシート)。
  *
  * ポイント:
  *   - 保存先パスはサーバーが生成する (クライアントは指定できない)
- *   - familyId は「本人が所属している家族か」をサーバーで検証する
+ *   - familyId は「本人が所属しているペアか」をサーバーで検証する
  *   - サイズ・Content-Type をここで 1 回、アップロード後にもう 1 回検証する
  */
 export type UploadTargetResult = {
@@ -22,7 +22,7 @@ export type UploadTargetResult = {
 
 export async function requestUploadTargetAction(input: {
   familyId: string;
-  kind: 'photo' | 'thumbnail' | 'receipt';
+  kind: 'receipt';
   contentType: string;
   byteSize: number;
 }): Promise<ActionResult<UploadTargetResult>> {

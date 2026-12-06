@@ -10,10 +10,10 @@
  *   1 件も書き込まない。本番の Firestore を誤って上書きする事故を防ぐため。
  *
  * 作成されるもの:
- *   - 山田家 (父: admin / 母: admin / 子: member)
- *   - カレンダーの予定 数件
- *   - 経費 (draft / pending / approved / rejected それぞれ)
- *   - アルバムと写真 (ダミー画像)
+ *   - ふたりのペア (たろう / はなこ) とカテゴリの担当
+ *   - 固定費 (家賃・電気代・通信・サブスク・年払いの保険)
+ *   - 先月と今月の支出 (担当者が払ったもの / 立替 / 折半 / おごり / レシート付き)
+ *   - 先月分の精算
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -23,6 +23,10 @@ import { initializeApp, type App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
+// 負担額の計算はアプリと同じ関数を使う (シードの値がアプリの計算とずれないように)
+import { computeShares, settleStatusFor } from '../src/lib/money/shares';
+import { computeNetBalance } from '../src/lib/money/balance';
+import type { BurdenMode, CategoryId, CategoryRules } from '../src/lib/types';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -103,43 +107,54 @@ db.settings({ ignoreUndefinedProperties: true });
 // ---------------------------------------------------------------------------
 // 投入するデータ
 // ---------------------------------------------------------------------------
-const FAMILY_ID = 'seed-family-yamada';
-const FAMILY_NAME = '山田家';
-const INVITE_CODE = 'YAMADA2026';
+const FAMILY_ID = 'seed-pair-sato';
+const FAMILY_NAME = 'たろうのペア';
 
-const USERS = [
-  {
-    uid: 'seed-user-dad',
-    email: 'dad@example.com',
-    password: 'password123',
-    displayName: 'おとうさん',
-    role: 'admin' as const,
-  },
-  {
-    uid: 'seed-user-mom',
-    email: 'mom@example.com',
-    password: 'password123',
-    displayName: 'おかあさん',
-    role: 'admin' as const,
-  },
-  {
-    uid: 'seed-user-kid',
-    email: 'kid@example.com',
-    password: 'password123',
-    displayName: 'はなこ',
-    role: 'member' as const,
-  },
-];
+const TARO = {
+  uid: 'seed-user-taro',
+  email: 'taro@example.com',
+  password: 'password123',
+  displayName: 'たろう',
+  color: 'blue',
+};
+const HANAKO = {
+  uid: 'seed-user-hanako',
+  email: 'hanako@example.com',
+  password: 'password123',
+  displayName: 'はなこ',
+  color: 'coral',
+};
+const USERS = [TARO, HANAKO];
+const MEMBER_IDS = USERS.map((user) => user.uid);
 
-/** JST の「今日」を基準に日付を作る */
-function jstDate(dayOffset: number, hour = 0, minute = 0): Date {
-  const now = new Date();
-  const jstNow = new Date(now.getTime() + 9 * 3600_000);
-  const y = jstNow.getUTCFullYear();
-  const m = jstNow.getUTCMonth();
-  const d = jstNow.getUTCDate() + dayOffset;
-  // JST の壁掛け時刻を UTC に直す (JST = UTC+9)
-  return new Date(Date.UTC(y, m, d, hour - 9, minute));
+/** 項目担当型: 家賃・光熱費などはたろう、食費・日用品・通信ははなこ、外食などは折半 */
+const RULES: CategoryRules = {
+  rent: { type: 'owner', userId: TARO.uid },
+  utilities: { type: 'owner', userId: TARO.uid },
+  subscription: { type: 'owner', userId: TARO.uid },
+  insurance: { type: 'owner', userId: TARO.uid },
+  transport: { type: 'owner', userId: TARO.uid },
+  food: { type: 'owner', userId: HANAKO.uid },
+  daily: { type: 'owner', userId: HANAKO.uid },
+  telecom: { type: 'owner', userId: HANAKO.uid },
+  dining: { type: 'split' },
+  furniture: { type: 'split' },
+  medical: { type: 'split' },
+  other: { type: 'split' },
+};
+
+/** JST の「今日」から dayOffset 日ずらした日の 0:00 (JST) を UTC で返す */
+function jstDate(dayOffset: number): Date {
+  const jstNow = new Date(Date.now() + 9 * 3600_000);
+  return new Date(
+    Date.UTC(jstNow.getUTCFullYear(), jstNow.getUTCMonth(), jstNow.getUTCDate() + dayOffset, -9),
+  );
+}
+
+/** 今月 (monthOffset = 0) や先月 (-1) の day 日 0:00 (JST) を UTC で返す */
+function jstDayOfMonth(monthOffset: number, day: number): Date {
+  const jstNow = new Date(Date.now() + 9 * 3600_000);
+  return new Date(Date.UTC(jstNow.getUTCFullYear(), jstNow.getUTCMonth() + monthOffset, day, -9));
 }
 
 function yearMonthOf(date: Date): string {
@@ -158,23 +173,52 @@ async function uploadSeedImage(fileName: string, storagePath: string): Promise<n
 
 /**
  * 同じシードを何度実行しても同じ状態になるように、
- * 先にシード用の家族データを消してから作り直す。
- * (消すのはシードが作った家族だけ。手で作ったデータには触らない)
+ * 先にシード用のペアのデータを消してから作り直す。
+ * (消すのはシードが作ったペアだけ。手で作ったデータには触らない)
  */
+/** 作り替える前 (家族向け) のシードが作ったもの。残っていると古い画面のデータでログインできてしまう */
+const LEGACY_FAMILY_ID = 'seed-family-yamada';
+const LEGACY_INVITE_CODE = 'YAMADA2026';
+const LEGACY_USER_IDS = ['seed-user-dad', 'seed-user-mom', 'seed-user-kid'];
+
 async function resetSeedData(): Promise<void> {
   await db.recursiveDelete(db.collection('families').doc(FAMILY_ID));
-  await db.collection('inviteCodes').doc(INVITE_CODE).delete();
   for (const user of USERS) {
     await db.collection('users').doc(user.uid).delete();
+  }
+
+  await db.recursiveDelete(db.collection('families').doc(LEGACY_FAMILY_ID));
+  await db.collection('inviteCodes').doc(LEGACY_INVITE_CODE).delete();
+  for (const uid of LEGACY_USER_IDS) {
+    await db.collection('users').doc(uid).delete();
+    try {
+      await auth.deleteUser(uid);
+    } catch {
+      // 未作成なら無視
+    }
   }
 
   // Cloud Storage 上のシード画像も消す (孤児オブジェクトを残さない)
   try {
     await bucket.deleteFiles({ prefix: `families/${FAMILY_ID}/` });
+    await bucket.deleteFiles({ prefix: `families/${LEGACY_FAMILY_ID}/` });
   } catch {
     // エミュレータ起動直後などで失敗しても続行する
   }
 }
+
+type SeedTransaction = {
+  date: Date;
+  amount: number;
+  categoryId: CategoryId;
+  memo: string;
+  paidBy: string;
+  burdenMode?: BurdenMode;
+  receipt?: string;
+  recurringId?: string;
+  /** 先月分の精算に含めるか */
+  settled?: boolean;
+};
 
 async function main(): Promise<void> {
   console.log(`シードデータを投入します (project: ${PROJECT_ID})`);
@@ -201,34 +245,30 @@ async function main(): Promise<void> {
   }
 
   // -------------------------------------------------------------------------
-  // 2) 家族とメンバー
+  // 2) ペアとメンバー
   // -------------------------------------------------------------------------
   const now = Timestamp.now();
+  const familyRef = db.collection('families').doc(FAMILY_ID);
   const batch = db.batch();
 
-  batch.set(db.collection('families').doc(FAMILY_ID), {
+  batch.set(familyRef, {
     name: FAMILY_NAME,
-    createdBy: USERS[0]!.uid,
-    inviteCode: INVITE_CODE,
-    inviteCodeExpiresAt: Timestamp.fromMillis(Date.now() + 7 * 86_400_000),
+    createdBy: TARO.uid,
+    // ふたりそろっているので招待コードは無し
+    inviteCode: null,
+    inviteCodeExpiresAt: null,
     memberCount: USERS.length,
+    categoryRules: RULES,
     createdAt: now,
     updatedAt: now,
   });
 
-  batch.set(db.collection('inviteCodes').doc(INVITE_CODE), {
-    familyId: FAMILY_ID,
-    createdBy: USERS[0]!.uid,
-    createdAt: now,
-    expiresAt: Timestamp.fromMillis(Date.now() + 7 * 86_400_000),
-  });
-
   for (const user of USERS) {
-    batch.set(db.collection('families').doc(FAMILY_ID).collection('members').doc(user.uid), {
+    batch.set(familyRef.collection('members').doc(user.uid), {
       userId: user.uid,
       displayName: user.displayName,
       photoUrl: null,
-      role: user.role,
+      color: user.color,
       joinedAt: now,
     });
     batch.set(db.collection('users').doc(user.uid), {
@@ -241,162 +281,40 @@ async function main(): Promise<void> {
       updatedAt: now,
     });
   }
-
   await batch.commit();
-  console.log(`  家族作成: ${FAMILY_NAME} (招待コード: ${INVITE_CODE})`);
+  console.log(`  ペアを作成: ${FAMILY_NAME} (担当ルールつき)`);
 
   // -------------------------------------------------------------------------
-  // 3) カレンダーの予定
+  // 3) 固定費
+  //    先月分まで記録済み (lastPostedMonth = 先月) にしておく。
+  //    今月分は、アプリでホームを開いたときに引き落とし日を過ぎたものから自動で記録される。
   // -------------------------------------------------------------------------
-  const events = [
-    {
-      title: '保育園の運動会',
-      startAt: jstDate(0, 9, 0),
-      endAt: jstDate(0, 15, 0),
-      allDay: false,
-      location: '第一体育館',
-      description: 'お弁当とレジャーシートを持っていく',
-      assignedUserId: null,
-      createdBy: USERS[1]!.uid,
-    },
-    {
-      title: '歯医者',
-      startAt: jstDate(0, 17, 30),
-      endAt: jstDate(0, 18, 30),
-      allDay: false,
-      location: 'やまだ歯科',
-      description: null,
-      assignedUserId: USERS[2]!.uid,
-      createdBy: USERS[1]!.uid,
-    },
-    {
-      title: '燃えるゴミ',
-      startAt: jstDate(1, 0, 0),
-      endAt: jstDate(2, 0, 0),
-      allDay: true,
-      location: null,
-      description: '前の晩に出しておく',
-      assignedUserId: USERS[0]!.uid,
-      createdBy: USERS[0]!.uid,
-    },
-    {
-      title: '家族で温泉旅行',
-      startAt: jstDate(5, 0, 0),
-      endAt: jstDate(8, 0, 0),
-      allDay: true,
-      location: '草津温泉',
-      description: '2泊3日。チェックイン15時。',
-      assignedUserId: null,
-      createdBy: USERS[0]!.uid,
-    },
-    {
-      title: '授業参観',
-      startAt: jstDate(12, 13, 30),
-      endAt: jstDate(12, 15, 0),
-      allDay: false,
-      location: '小学校',
-      description: null,
-      assignedUserId: USERS[1]!.uid,
-      createdBy: USERS[1]!.uid,
-    },
-    {
-      title: 'おとうさんの誕生日',
-      startAt: jstDate(20, 0, 0),
-      endAt: jstDate(21, 0, 0),
-      allDay: true,
-      location: null,
-      description: 'ケーキを予約する',
-      assignedUserId: USERS[0]!.uid,
-      createdBy: USERS[2]!.uid,
-    },
-  ];
+  const lastMonth = yearMonthOf(jstDayOfMonth(-1, 1));
+  const recurringItems = [
+    { id: 'seed-rent', name: '家賃', categoryId: 'rent', paidBy: TARO.uid, amount: 120000, frequency: 'monthly', dayOfMonth: 27, month: null },
+    { id: 'seed-electricity', name: '電気代', categoryId: 'utilities', paidBy: TARO.uid, amount: null, frequency: 'monthly', dayOfMonth: 10, month: null },
+    { id: 'seed-gas', name: 'ガス代', categoryId: 'utilities', paidBy: HANAKO.uid, amount: null, frequency: 'monthly', dayOfMonth: 20, month: null },
+    { id: 'seed-internet', name: 'スマホ・光回線', categoryId: 'telecom', paidBy: HANAKO.uid, amount: 9680, frequency: 'monthly', dayOfMonth: 2, month: null },
+    { id: 'seed-netflix', name: 'Netflix', categoryId: 'subscription', paidBy: TARO.uid, amount: 1490, frequency: 'monthly', dayOfMonth: 15, month: null },
+    { id: 'seed-insurance', name: '火災保険', categoryId: 'insurance', paidBy: TARO.uid, amount: 20000, frequency: 'yearly', dayOfMonth: 1, month: 4 },
+  ] as const;
 
-  for (const event of events) {
-    await db
-      .collection('families')
-      .doc(FAMILY_ID)
-      .collection('events')
-      .add({
-        familyId: FAMILY_ID,
-        ...event,
-        startAt: Timestamp.fromDate(event.startAt),
-        endAt: Timestamp.fromDate(event.endAt),
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-  }
-  console.log(`  予定を ${events.length} 件作成`);
-
-  // -------------------------------------------------------------------------
-  // 4) アルバムと写真
-  // -------------------------------------------------------------------------
-  const albumRef = db.collection('families').doc(FAMILY_ID).collection('albums').doc();
-  await albumRef.set({
-    familyId: FAMILY_ID,
-    name: '2026年 夏の思い出',
-    description: '海と花火大会',
-    coverPhotoId: null,
-    coverStoragePath: null,
-    photoCount: 0,
-    createdBy: USERS[1]!.uid,
-    createdAt: FieldValue.serverTimestamp(),
-    updatedAt: FieldValue.serverTimestamp(),
-  });
-
-  const captions = [
-    '海に行ってきました',
-    '花火大会',
-    'おじいちゃんの家で',
-    '公園でピクニック',
-    'はじめての自転車',
-    '運動会のリレー',
-  ];
-
-  let albumPhotoCount = 0;
-  let lastPhotoId: string | null = null;
-  let lastPhotoPath: string | null = null;
-
-  for (const [index, caption] of captions.entries()) {
-    const objectId = randomUUID();
-    const storagePath = `families/${FAMILY_ID}/photos/${objectId}.jpg`;
-    const thumbnailPath = `families/${FAMILY_ID}/thumbnails/${objectId}.jpg`;
-    const byteSize = await uploadSeedImage(`photo-${index + 1}.jpg`, storagePath);
-    await uploadSeedImage(`photo-${index + 1}.jpg`, thumbnailPath);
-
-    // 前半 3 枚はアルバムに入れ、残りは未分類にする
-    const albumId = index < 3 ? albumRef.id : null;
-    const photoRef = db.collection('families').doc(FAMILY_ID).collection('photos').doc();
-    await photoRef.set({
+  for (const item of recurringItems) {
+    const { id, ...fields } = item;
+    await familyRef.collection('recurring').doc(id).set({
+      ...fields,
       familyId: FAMILY_ID,
-      albumId,
-      storagePath,
-      thumbnailStoragePath: thumbnailPath,
-      caption,
-      takenAt: Timestamp.fromDate(jstDate(-index * 3, 12, 0)),
-      width: 1200,
-      height: 800,
-      byteSize,
-      contentType: 'image/jpeg',
-      uploadedBy: USERS[index % USERS.length]!.uid,
-      createdAt: FieldValue.serverTimestamp(),
+      active: true,
+      lastPostedMonth: item.frequency === 'monthly' ? lastMonth : null,
+      createdBy: TARO.uid,
+      createdAt: now,
+      updatedAt: now,
     });
-
-    if (albumId) {
-      albumPhotoCount += 1;
-      lastPhotoId = photoRef.id;
-      lastPhotoPath = thumbnailPath;
-    }
   }
-
-  await albumRef.update({
-    photoCount: albumPhotoCount,
-    coverPhotoId: lastPhotoId,
-    coverStoragePath: lastPhotoPath,
-  });
-  console.log(`  写真を ${captions.length} 枚作成 (アルバム 1 件)`);
+  console.log(`  固定費を ${recurringItems.length} 件作成`);
 
   // -------------------------------------------------------------------------
-  // 5) 経費 (4 つのステータスすべて)
+  // 4) 支出の記録
   // -------------------------------------------------------------------------
   const receiptPaths: string[] = [];
   for (let i = 1; i <= 2; i += 1) {
@@ -405,109 +323,86 @@ async function main(): Promise<void> {
     receiptPaths.push(path);
   }
 
-  const expenses = [
-    {
-      applicantUserId: USERS[2]!.uid,
-      purchaseDate: jstDate(-1),
-      merchant: 'スーパーやまだ',
-      amount: 4580,
-      category: 'food',
-      description: '今週の食材',
-      receiptStoragePath: receiptPaths[0]!,
-      status: 'pending',
-      adminComment: null,
-      reviewedBy: null,
-      reviewedAt: null,
-    },
-    {
-      applicantUserId: USERS[1]!.uid,
-      purchaseDate: jstDate(-3),
-      merchant: 'ドラッグストア',
-      amount: 2380,
-      category: 'daily',
-      description: '洗剤・ティッシュ',
-      receiptStoragePath: receiptPaths[1]!,
-      status: 'approved',
-      adminComment: 'ありがとう',
-      reviewedBy: USERS[0]!.uid,
-      reviewedAt: jstDate(-2),
-    },
-    {
-      applicantUserId: USERS[2]!.uid,
-      purchaseDate: jstDate(-5),
-      merchant: 'ゲームショップ',
-      amount: 6800,
-      category: 'clothing',
-      description: '新しいゲーム',
-      receiptStoragePath: null,
-      status: 'rejected',
-      adminComment: 'お小遣いから出してね',
-      reviewedBy: USERS[0]!.uid,
-      reviewedAt: jstDate(-4),
-    },
-    {
-      applicantUserId: USERS[0]!.uid,
-      purchaseDate: jstDate(0),
-      merchant: '本屋さん',
-      amount: 1650,
-      category: 'education',
-      description: '参考書 (まだ申請していない下書き)',
-      receiptStoragePath: null,
-      status: 'draft',
-      adminComment: null,
-      reviewedBy: null,
-      reviewedAt: null,
-    },
-    {
-      applicantUserId: USERS[1]!.uid,
-      purchaseDate: jstDate(-8),
-      merchant: '小児科',
-      amount: 1200,
-      category: 'medical',
-      description: '予防接種',
-      receiptStoragePath: null,
-      status: 'approved',
-      adminComment: null,
-      reviewedBy: USERS[0]!.uid,
-      reviewedAt: jstDate(-7),
-    },
-    {
-      applicantUserId: USERS[0]!.uid,
-      purchaseDate: jstDate(-10),
-      merchant: 'JR東日本',
-      amount: 3200,
-      category: 'transport',
-      description: '帰省の交通費',
-      receiptStoragePath: null,
-      status: 'approved',
-      adminComment: null,
-      reviewedBy: USERS[1]!.uid,
-      reviewedAt: jstDate(-9),
-    },
+  const transactions: SeedTransaction[] = [
+    // --- 先月 (精算済み) ---
+    { date: jstDayOfMonth(-1, 27), amount: 120000, categoryId: 'rent', memo: '家賃', paidBy: TARO.uid, recurringId: 'seed-rent', settled: true },
+    { date: jstDayOfMonth(-1, 10), amount: 7840, categoryId: 'utilities', memo: '電気代', paidBy: TARO.uid, recurringId: 'seed-electricity', settled: true },
+    { date: jstDayOfMonth(-1, 20), amount: 4310, categoryId: 'utilities', memo: 'ガス代', paidBy: HANAKO.uid, recurringId: 'seed-gas', settled: true },
+    { date: jstDayOfMonth(-1, 2), amount: 9680, categoryId: 'telecom', memo: 'スマホ・光回線', paidBy: HANAKO.uid, recurringId: 'seed-internet', settled: true },
+    { date: jstDayOfMonth(-1, 6), amount: 6420, categoryId: 'food', memo: 'スーパー', paidBy: HANAKO.uid, settled: true },
+    { date: jstDayOfMonth(-1, 14), amount: 5230, categoryId: 'food', memo: 'スーパー', paidBy: TARO.uid, settled: true },
+    { date: jstDayOfMonth(-1, 18), amount: 8800, categoryId: 'dining', memo: '焼肉', paidBy: TARO.uid, settled: true },
+    { date: jstDayOfMonth(-1, 22), amount: 2980, categoryId: 'daily', memo: 'ドラッグストア', paidBy: TARO.uid, settled: true },
+    // --- 今月 (未精算) ---
+    { date: jstDate(0), amount: 3240, categoryId: 'food', memo: 'ライフ', paidBy: TARO.uid, receipt: receiptPaths[0] },
+    { date: jstDate(-1), amount: 1980, categoryId: 'daily', memo: 'ティッシュ・洗剤', paidBy: HANAKO.uid, receipt: receiptPaths[1] },
+    { date: jstDate(-1), amount: 5001, categoryId: 'dining', memo: 'イタリアン', paidBy: HANAKO.uid },
+    { date: jstDate(-2), amount: 4580, categoryId: 'food', memo: 'まとめ買い', paidBy: HANAKO.uid },
+    { date: jstDate(-3), amount: 1200, categoryId: 'food', memo: 'パン屋さん', paidBy: TARO.uid, burdenMode: 'payer' },
+    { date: jstDate(-4), amount: 12800, categoryId: 'furniture', memo: '電子レンジ', paidBy: TARO.uid },
   ];
 
-  for (const expense of expenses) {
-    await db
-      .collection('families')
-      .doc(FAMILY_ID)
-      .collection('expenses')
-      .add({
-        familyId: FAMILY_ID,
-        ...expense,
-        purchaseDate: Timestamp.fromDate(expense.purchaseDate),
-        yearMonth: yearMonthOf(expense.purchaseDate),
-        reviewedAt: expense.reviewedAt ? Timestamp.fromDate(expense.reviewedAt) : null,
-        createdAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+  const settlementRef = familyRef.collection('settlements').doc();
+  const settledRows: { paidBy: string; shares: Record<string, number>; id: string }[] = [];
+
+  for (const tx of transactions) {
+    const burdenMode = tx.burdenMode ?? 'rule';
+    const { shares, advance } = computeShares({
+      amount: tx.amount,
+      paidBy: tx.paidBy,
+      categoryId: tx.categoryId,
+      burdenMode,
+      rules: RULES,
+      memberIds: MEMBER_IDS,
+    });
+    const settled = tx.settled === true && advance > 0;
+    const ref = tx.recurringId
+      ? familyRef.collection('transactions').doc(`rec_${tx.recurringId}_${yearMonthOf(tx.date)}`)
+      : familyRef.collection('transactions').doc();
+
+    await ref.set({
+      familyId: FAMILY_ID,
+      date: Timestamp.fromDate(tx.date),
+      yearMonth: yearMonthOf(tx.date),
+      amount: tx.amount,
+      categoryId: tx.categoryId,
+      memo: tx.memo,
+      paidBy: tx.paidBy,
+      burdenMode,
+      shares,
+      advance,
+      settleStatus: settled ? 'settled' : settleStatusFor(advance),
+      settlementId: settled ? settlementRef.id : null,
+      recurringId: tx.recurringId ?? null,
+      receiptStoragePath: tx.receipt ?? null,
+      createdBy: tx.paidBy,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    if (settled) settledRows.push({ paidBy: tx.paidBy, shares, id: ref.id });
   }
-  console.log(`  経費を ${expenses.length} 件作成 (draft/pending/approved/rejected)`);
+  console.log(`  支出を ${transactions.length} 件作成 (先月分は精算済み)`);
+
+  // -------------------------------------------------------------------------
+  // 5) 先月分の精算
+  // -------------------------------------------------------------------------
+  const net = computeNetBalance(settledRows, MEMBER_IDS);
+  await settlementRef.set({
+    familyId: FAMILY_ID,
+    fromUserId: net?.fromUserId ?? TARO.uid,
+    toUserId: net?.toUserId ?? HANAKO.uid,
+    amount: net?.amount ?? 0,
+    transactionIds: settledRows.map((row) => row.id),
+    settledAt: Timestamp.fromDate(jstDayOfMonth(0, 1)),
+    createdBy: TARO.uid,
+  });
+  console.log(`  先月分の精算を作成 (${net ? `${net.amount}円` : '相殺'})`);
 
   console.log('\n完了しました。以下でログインできます:\n');
   for (const user of USERS) {
-    console.log(`  ${user.displayName.padEnd(8)} ${user.email} / ${user.password} (${user.role})`);
+    console.log(`  ${user.displayName.padEnd(6)} ${user.email} / ${user.password}`);
   }
-  console.log(`\n  招待コード: ${INVITE_CODE}\n`);
+  console.log('');
 }
 
 main()

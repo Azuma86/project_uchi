@@ -1,5 +1,7 @@
 import { cn } from '@/lib/cn';
 import { initials } from '@/lib/format';
+import { colorClass } from '@/lib/members';
+import type { MemberColor } from '@/lib/types';
 
 const SIZES = {
   sm: 'h-7 w-7 text-xs',
@@ -25,11 +27,14 @@ export function Avatar({
   displayName,
   photoUrl,
   size = 'md',
+  color,
   className,
 }: {
   displayName: string;
   photoUrl?: string | null;
   size?: keyof typeof SIZES;
+  /** ふたりの色。指定するとその色で塗る (誰の記録かを色でそろえるため) */
+  color?: MemberColor | null;
   className?: string;
 }) {
   if (photoUrl) {
@@ -38,7 +43,14 @@ export function Avatar({
         src={photoUrl}
         alt=""
         referrerPolicy="no-referrer"
-        className={cn('shrink-0 rounded-full object-cover', SIZES[size], className)}
+        className={cn(
+          'shrink-0 rounded-full object-cover',
+          SIZES[size],
+          color && 'ring-2 ring-offset-1',
+          color === 'blue' && 'ring-brand',
+          color === 'coral' && 'ring-coral',
+          className,
+        )}
       />
     );
   }
@@ -48,7 +60,7 @@ export function Avatar({
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-full font-semibold',
         SIZES[size],
-        toneFor(displayName),
+        color ? `${colorClass(color).soft} ${colorClass(color).text}` : toneFor(displayName),
         className,
       )}
     >

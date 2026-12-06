@@ -10,7 +10,7 @@ export class DummyReceiptOcrService implements ReceiptOcrService {
   async analyzeReceipt(filePath: string): Promise<ReceiptOcrResult> {
     logger.debug('OCR はダミー実装のためスキップしました', {
       action: 'ocr.analyze',
-      // パス自体はログに出さない (家族 ID とファイル ID が含まれるため)
+      // パス自体はログに出さない (ペア ID とファイル ID が含まれるため)
       hasFile: Boolean(filePath),
     });
     return { ...EMPTY_OCR_RESULT, provider: 'dummy' };

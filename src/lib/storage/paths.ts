@@ -5,7 +5,7 @@ import type { UploadKind } from '@/lib/validation/upload';
  *
  * 重要な設計:
  *   パスは必ずサーバーが生成する。クライアントから受け取ったパスをそのまま
- *   使うと `families/<他人の家族ID>/...` を指定されて別家族のファイルを
+ *   使うと `families/<他人のペアID>/...` を指定されて別のペアのファイルを
  *   読み書きされる (IDOR)。
  *   そのため
  *     - アップロード時: サーバーが familyId + UUID で組み立てる
@@ -14,8 +14,6 @@ import type { UploadKind } from '@/lib/validation/upload';
  */
 
 const FOLDER_BY_KIND: Record<UploadKind, string> = {
-  photo: 'photos',
-  thumbnail: 'thumbnails',
   receipt: 'receipts',
 };
 
@@ -28,7 +26,7 @@ export function extensionForMime(contentType: string): string {
   return EXTENSION_BY_MIME[contentType] ?? 'webp';
 }
 
-/** families/{familyId}/photos/{uuid}.webp */
+/** families/{familyId}/receipts/{uuid}.webp */
 export function buildStoragePath(params: {
   familyId: string;
   kind: UploadKind;
@@ -40,7 +38,7 @@ export function buildStoragePath(params: {
   return `families/${params.familyId}/${folder}/${params.objectId}.${ext}`;
 }
 
-/** そのパスが指定した家族のものかどうか (参照・削除の前に必ず確認する) */
+/** そのパスが指定したペアのものかどうか (参照・削除の前に必ず確認する) */
 export function isPathOwnedByFamily(storagePath: string, familyId: string): boolean {
   if (!storagePath || !familyId) return false;
   // パス・トラバーサルや二重スラッシュを弾く
@@ -48,15 +46,9 @@ export function isPathOwnedByFamily(storagePath: string, familyId: string): bool
   return storagePath.startsWith(`families/${familyId}/`);
 }
 
-/** photos / thumbnails / receipts のいずれかであること */
+/** 既知のフォルダ (いまは receipts だけ) であること */
 export function pathKind(storagePath: string): UploadKind | null {
-  const match = /^families\/[^/]+\/(photos|thumbnails|receipts)\//.exec(storagePath);
-  if (!match) return null;
-  const folder = match[1];
-  if (folder === 'photos') return 'photo';
-  if (folder === 'thumbnails') return 'thumbnail';
-  if (folder === 'receipts') return 'receipt';
-  return null;
+  return /^families\/[^/]+\/receipts\//.test(storagePath) ? 'receipt' : null;
 }
 
 export function assertPathShape(storagePath: string, familyId: string, kind?: UploadKind): void {

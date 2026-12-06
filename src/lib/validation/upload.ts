@@ -25,31 +25,20 @@ export const ACCEPT_ATTRIBUTE = 'image/jpeg,image/png,image/webp,image/heic,imag
 export const ALLOWED_STORED_MIME = ['image/webp', 'image/jpeg'] as const;
 export type StoredMime = (typeof ALLOWED_STORED_MIME)[number];
 
-/** 選択できる元ファイルの上限 (スマホの写真は 3〜8MB 程度) */
+/** 選択できる元ファイルの上限 (スマホで撮った写真は 3〜8MB 程度) */
 export const MAX_SOURCE_FILE_BYTES = 25 * 1024 * 1024;
 
 /** 圧縮後に GCS へ送ってよい上限 */
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-export const MAX_THUMBNAIL_BYTES = 512 * 1024;
 export const MAX_RECEIPT_BYTES = 3 * 1024 * 1024;
 
-/** 一度にアップロードできる枚数 (Cloud Run の同時リクエストを抑えるため) */
-export const MAX_BATCH_UPLOAD = 20;
-
-/** クライアント側での縮小設定 */
-export const PHOTO_MAX_EDGE = 1600;
-export const PHOTO_QUALITY = 0.82;
-export const THUMBNAIL_MAX_EDGE = 400;
-export const THUMBNAIL_QUALITY = 0.7;
-/** 領収書は文字が読めればよいので写真より小さく */
+/** クライアント側での縮小設定。レシートは文字が読めればよいので小さめに。 */
 export const RECEIPT_MAX_EDGE = 1400;
 export const RECEIPT_QUALITY = 0.8;
 
-export type UploadKind = 'photo' | 'thumbnail' | 'receipt';
+/** アップロードするファイルの種類。いまはレシートだけ。 */
+export type UploadKind = 'receipt';
 
 export const MAX_BYTES_BY_KIND: Record<UploadKind, number> = {
-  photo: MAX_PHOTO_BYTES,
-  thumbnail: MAX_THUMBNAIL_BYTES,
   receipt: MAX_RECEIPT_BYTES,
 };
 

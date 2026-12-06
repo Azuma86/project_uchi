@@ -1,13 +1,4 @@
-import { readExifDateTaken } from '@/lib/images/exif';
-import {
-  MAX_SOURCE_FILE_BYTES,
-  PHOTO_MAX_EDGE,
-  PHOTO_QUALITY,
-  RECEIPT_MAX_EDGE,
-  RECEIPT_QUALITY,
-  THUMBNAIL_MAX_EDGE,
-  THUMBNAIL_QUALITY,
-} from '@/lib/validation/upload';
+import { MAX_SOURCE_FILE_BYTES, RECEIPT_MAX_EDGE, RECEIPT_QUALITY } from '@/lib/validation/upload';
 
 /**
  * ブラウザ側の画像処理。
@@ -20,7 +11,6 @@ import {
  *
  * 副次的な効果として、Canvas で再エンコードするため
  * EXIF (GPS 座標など) がすべて除去される。
- * 撮影日時だけは変換前に読み出して保持する。
  *
  * HEIC (iPhone の標準形式) について:
  *   iOS Safari は OS のデコーダを使うため createImageBitmap で読める。
@@ -32,13 +22,6 @@ export type ProcessedImage = {
   contentType: 'image/webp' | 'image/jpeg';
   width: number;
   height: number;
-};
-
-export type ProcessedPhoto = {
-  full: ProcessedImage;
-  thumbnail: ProcessedImage;
-  takenAt: Date;
-  originalName: string;
 };
 
 let webpSupport: boolean | null = null;
@@ -110,21 +93,7 @@ async function decode(file: File): Promise<ImageBitmap> {
   }
 }
 
-/** アルバム用: 表示用の縮小版とサムネイルの 2 つを作る */
-export async function processPhoto(file: File): Promise<ProcessedPhoto> {
-  assertSize(file);
-  const takenAt = (await readExifDateTaken(file)) ?? new Date(file.lastModified || Date.now());
-  const bitmap = await decode(file);
-  try {
-    const full = await encode(bitmap, PHOTO_MAX_EDGE, PHOTO_QUALITY);
-    const thumbnail = await encode(bitmap, THUMBNAIL_MAX_EDGE, THUMBNAIL_QUALITY);
-    return { full, thumbnail, takenAt, originalName: file.name };
-  } finally {
-    bitmap.close();
-  }
-}
-
-/** 領収書用: 文字が読めればよいので 1 枚だけ、写真より小さめに */
+/** レシート用: 文字が読めればよいので 1 枚だけ、小さめに */
 export async function processReceipt(file: File): Promise<ProcessedImage> {
   assertSize(file);
   const bitmap = await decode(file);

@@ -108,7 +108,7 @@ export function getAuthAdmin(): Auth {
   return getAuth(getAdminApp());
 }
 
-/** 写真・領収書を保存する Cloud Storage バケット */
+/** レシートを保存する Cloud Storage バケット */
 export function getBucket() {
   return getStorage(getAdminApp()).bucket(serverEnv.storageBucket);
 }

@@ -5,17 +5,21 @@ import { usePathname } from 'next/navigation';
 import { NAV_ITEMS } from '@/components/nav/nav-items';
 import { AppMark } from '@/components/ui/app-mark';
 import { Avatar } from '@/components/ui/avatar';
+import { ButtonLink } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { APP_NAME } from '@/lib/constants';
-import { ROLE_LABEL, type SessionContext } from '@/lib/types';
+import type { MemberColor, SessionContext } from '@/lib/types';
 
 /** PC 用のサイドバー。モバイルでは Bottom Nav に切り替わる。 */
 export function Sidebar({
   session,
-  pendingCount = 0,
+  color,
+  partnerName,
 }: {
   session: SessionContext;
-  pendingCount?: number;
+  color: MemberColor | null;
+  /** パートナーの表示名。まだ参加していなければ null */
+  partnerName: string | null;
 }) {
   const pathname = usePathname();
 
@@ -26,11 +30,16 @@ export function Sidebar({
         <span className="text-lg font-bold tracking-tight text-ink">{APP_NAME}</span>
       </div>
 
+      <div className="px-3 pb-3">
+        <ButtonLink href="/add" size="md" className="w-full">
+          ＋ 支出を記録する
+        </ButtonLink>
+      </div>
+
       <nav aria-label="メインナビゲーション" className="flex-1 px-3">
         <ul className="flex flex-col gap-1">
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.filter((item) => !item.primary).map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-            const showBadge = item.href === '/expenses' && pendingCount > 0;
             return (
               <li key={item.href}>
                 <Link
@@ -45,11 +54,6 @@ export function Sidebar({
                 >
                   {item.icon}
                   <span className="flex-1">{item.label}</span>
-                  {showBadge ? (
-                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-bold text-white">
-                      {pendingCount}
-                    </span>
-                  ) : null}
                 </Link>
               </li>
             );
@@ -58,10 +62,12 @@ export function Sidebar({
       </nav>
 
       <div className="flex items-center gap-3 border-t border-line px-4 py-4">
-        <Avatar displayName={session.displayName} photoUrl={session.photoUrl} />
+        <Avatar displayName={session.displayName} photoUrl={session.photoUrl} color={color} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-ink">{session.displayName}</p>
-          <p className="truncate text-xs text-ink-faint">{ROLE_LABEL[session.role]}</p>
+          <p className="truncate text-xs text-ink-faint">
+            {partnerName ? `${partnerName}さんとふたりで利用中` : 'パートナーの参加待ち'}
+          </p>
         </div>
       </div>
     </aside>

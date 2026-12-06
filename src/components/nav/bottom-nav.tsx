@@ -9,10 +9,11 @@ import { cn } from '@/lib/cn';
  * スマートフォン用の下部ナビゲーション。
  *
  * - 親指が届く画面下部に配置する
+ * - 中央の「記録」は一番よく使う操作なので、丸く大きなボタンにする
  * - iPhone のホームインジケータと重ならないよう safe-area を確保する
  * - 各項目の高さは 56px 以上 (タップしやすさ)
  */
-export function BottomNav({ pendingCount = 0 }: { pendingCount?: number }) {
+export function BottomNav() {
   const pathname = usePathname();
 
   return (
@@ -24,25 +25,31 @@ export function BottomNav({ pendingCount = 0 }: { pendingCount?: number }) {
       <ul className="mx-auto flex max-w-lg">
         {NAV_ITEMS.map((item) => {
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-          const showBadge = item.href === '/expenses' && pendingCount > 0;
+          if (item.primary) {
+            return (
+              <li key={item.href} className="flex flex-1 justify-center">
+                <Link
+                  href={item.href}
+                  aria-label="支出を記録する"
+                  aria-current={active ? 'page' : undefined}
+                  className="-mt-5 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-lg shadow-brand/30 ring-4 ring-canvas transition-colors active:bg-brand-dark"
+                >
+                  {item.icon}
+                </Link>
+              </li>
+            );
+          }
           return (
             <li key={item.href} className="flex-1">
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
+                  'flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
                   active ? 'text-brand' : 'text-ink-faint',
                 )}
               >
-                <span className="relative">
-                  {item.icon}
-                  {showBadge ? (
-                    <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
-                      {pendingCount > 9 ? '9+' : pendingCount}
-                    </span>
-                  ) : null}
-                </span>
+                {item.icon}
                 {item.label}
               </Link>
             </li>
