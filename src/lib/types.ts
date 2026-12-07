@@ -232,6 +232,24 @@ export type Transaction = {
   updatedAt: string;
 };
 
+/**
+ * users/{userId}/personalExpenses/{expenseId}
+ * 自分だけが見られる支出の記録。ペアに属さないので、ペアを抜けても残る。
+ * 負担の計算・立替・精算はない。
+ */
+export type PersonalExpense = {
+  id: string;
+  /** 支払った日 (日単位。UTC ISO 8601 で、JST のその日の 00:00 を指す) */
+  date: string;
+  /** 集計クエリ用の年月キー ("2026-12")。JST で書き込み時に確定する。 */
+  yearMonth: string;
+  amount: number;
+  categoryId: CategoryId;
+  memo: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 // ---------------------------------------------------------------------------
 // 固定費
 // ---------------------------------------------------------------------------

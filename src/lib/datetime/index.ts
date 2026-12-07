@@ -37,6 +37,18 @@ export function jstDayKey(value: Date | string): string {
   return formatInTimeZone(toDate(value), TZ, 'yyyy-MM-dd');
 }
 
+/** JST の日付キーごとにまとめる。並び順は渡した順のまま (新しい順に渡せば新しい日から) */
+export function groupByJstDay<T extends { date: string }>(items: readonly T[]): [string, T[]][] {
+  const map = new Map<string, T[]>();
+  for (const item of items) {
+    const key = jstDayKey(item.date);
+    const list = map.get(key);
+    if (list) list.push(item);
+    else map.set(key, [item]);
+  }
+  return [...map.entries()];
+}
+
 /** "2026-09" のような JST の年月キー (経費の月次集計に使う) */
 export function jstMonthKey(value: Date | string): string {
   return formatInTimeZone(toDate(value), TZ, 'yyyy-MM');

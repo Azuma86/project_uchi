@@ -205,3 +205,11 @@ export const UserIcon = (p: IconProps) => (
     <path d="M4.5 20c.8-3.8 3.7-6 7.5-6s6.7 2.2 7.5 6" />
   </Svg>
 );
+
+/** 自分だけの記録 (相手には見えない) の印 */
+export const LockIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="5" y="10.5" width="14" height="9.5" rx="2.5" />
+    <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+  </Svg>
+);

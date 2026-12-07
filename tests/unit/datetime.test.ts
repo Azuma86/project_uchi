@@ -6,6 +6,7 @@ import {
   formatJstDate,
   formatJstDateTime,
   formatJstMonth,
+  groupByJstDay,
   isValidDayKey,
   isValidMonthKey,
   jstDayKey,
@@ -56,6 +57,24 @@ describe('JST と UTC の変換', () => {
     // Date のローカルタイムゾーンを使っていたら、この 2 つは違う結果になる
     const fromString = jstInputToUtc('2026-01-15T12:00').toISOString();
     expect(fromString).toBe('2026-01-15T03:00:00.000Z');
+  });
+});
+
+describe('JST の日ごとにまとめる', () => {
+  it('UTC 15:00 は JST の翌日としてまとめ、渡した順を保つ', () => {
+    const items = [
+      { id: 'a', date: '2026-12-06T15:00:00.000Z' }, // JST 12/7 0:00
+      { id: 'b', date: '2026-12-06T14:59:59.000Z' }, // JST 12/6 23:59
+      { id: 'c', date: '2026-12-05T15:00:00.000Z' }, // JST 12/6 0:00
+    ];
+    expect(groupByJstDay(items)).toEqual([
+      ['2026-12-07', [items[0]]],
+      ['2026-12-06', [items[1], items[2]]],
+    ]);
+  });
+
+  it('空なら空', () => {
+    expect(groupByJstDay([])).toEqual([]);
   });
 });
 

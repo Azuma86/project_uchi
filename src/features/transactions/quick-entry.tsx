@@ -2,6 +2,10 @@
 
 import { useActionState, useEffect, useMemo, useState } from 'react';
 import { createTransactionAction, updateTransactionAction } from '@/features/transactions/actions';
+import {
+  createPersonalExpenseAction,
+  updatePersonalExpenseAction,
+} from '@/features/personal/actions';
 import { ReceiptUploader } from '@/features/transactions/receipt-uploader';
 import { emptyFormState } from '@/lib/form-state';
 import { computeShares, resolveCategoryRule } from '@/lib/money/shares';
@@ -17,7 +21,13 @@ import {
 } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { FormError, TextInput, choiceClass } from '@/components/ui/field';
-import { BackspaceIcon, ChevronDownIcon, CloseIcon, SwapIcon } from '@/components/ui/icons';
+import {
+  BackspaceIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  LockIcon,
+  SwapIcon,
+} from '@/components/ui/icons';
 import { MemberDot, SplitDot } from '@/components/ui/member-dot';
 import { Yen } from '@/components/ui/yen';
 import { cn } from '@/lib/cn';
@@ -33,10 +43,18 @@ import { breakableCategoryLabel, pickableCategoryIds } from '@/lib/categories';
  *     スクロールしなくても結果を確かめて保存できるようにする
  *     計算はサーバーと同じ computeShares を使うので、表示と保存結果がずれない
  *   - 金額はテンキーで入力する (スマホのキーボードを出さない。PC は数字キーでも入力できる)
+ *
+ * 新しく記録するときは上の「ふたり / 自分だけ」で、自分だけの記録 (相手には見えない) に切り替えられる。
+ * 自分だけのときは払った人・担当の点・負担の変更・レシート・負担の見込みを出さない。
+ * 切り替えても入力中の金額・カテゴリ・日付・メモはそのまま。
  */
+
+export type EntryScope = 'pair' | 'me';
 
 export type QuickEntryInitial = {
   transactionId?: string;
+  /** 自分だけの記録を編集するとき、その ID (このときは自分だけに固定する) */
+  personalExpenseId?: string;
   amount: number | null;
   categoryId: CategoryId | null;
   paidBy: string;
@@ -72,6 +90,7 @@ export function QuickEntry({
   todayKey,
   initial,
   recurringId = null,
+  initialScope = 'pair',
 }: {
   familyId: string;
   members: MemberView[];
@@ -81,12 +100,30 @@ export function QuickEntry({
   todayKey: string;
   initial: QuickEntryInitial;
   recurringId?: string | null;
+  /** 新しく記録するときに最初に選んでおく側 (/add?scope=me なら自分だけ) */
+  initialScope?: EntryScope;
 }) {
-  const isEdit = Boolean(initial.transactionId);
-  const [state, action, pending] = useActionState(
-    isEdit ? updateTransactionAction : createTransactionAction,
+  const isPairEdit = Boolean(initial.transactionId);
+  const isPersonalEdit = Boolean(initial.personalExpenseId);
+  const isEdit = isPairEdit || isPersonalEdit;
+  // 編集と固定費からの記録では、どちらの記録かは決まっているので切り替えを出さない
+  const canSwitchScope = !isEdit && !recurringId;
+  const [scope, setScope] = useState<EntryScope>(
+    isPersonalEdit ? 'me' : isPairEdit || recurringId ? 'pair' : initialScope,
+  );
+  const isMe = scope === 'me';
+
+  const [pairState, pairAction, pairPending] = useActionState(
+    isPairEdit ? updateTransactionAction : createTransactionAction,
     emptyFormState,
   );
+  const [meState, meAction, mePending] = useActionState(
+    isPersonalEdit ? updatePersonalExpenseAction : createPersonalExpenseAction,
+    emptyFormState,
+  );
+  const state = isMe ? meState : pairState;
+  const action = isMe ? meAction : pairAction;
+  const pending = pairPending || mePending;
 
   const [digits, setDigits] = useState(initial.amount ? String(initial.amount) : '');
   const [categoryId, setCategoryId] = useState<CategoryId | null>(initial.categoryId);
@@ -172,6 +209,9 @@ export function QuickEntry({
       {initial.transactionId ? (
         <input type="hidden" name="transactionId" value={initial.transactionId} />
       ) : null}
+      {initial.personalExpenseId ? (
+        <input type="hidden" name="expenseId" value={initial.personalExpenseId} />
+      ) : null}
       {recurringId ? <input type="hidden" name="recurringId" value={recurringId} /> : null}
       <input type="hidden" name="amount" value={digits} />
       <input type="hidden" name="categoryId" value={categoryId ?? ''} />
@@ -185,6 +225,41 @@ export function QuickEntry({
         aria-label="金額と払った人"
         className="rounded-[24px] border border-line/70 bg-surface px-3 py-3 shadow-card"
       >
+        {canSwitchScope ? (
+          <div
+            role="radiogroup"
+            aria-label="記録する先"
+            className="mx-auto mb-1.5 flex w-fit gap-0.5 rounded-full bg-surface-muted p-0.5"
+          >
+            {(
+              [
+                { value: 'pair', label: 'ふたりの支出' },
+                { value: 'me', label: '自分だけ' },
+              ] as const
+            ).map((option) => {
+              const selected = scope === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  // 送信中に切り替えると、返ってきたエラーが別の側の表示に隠れてしまう
+                  disabled={pending}
+                  onClick={() => setScope(option.value)}
+                  className={cn(
+                    // 見た目は低く (1 画面に収めるため)、押せる範囲は上下に広げる
+                    "relative flex min-h-[30px] items-center gap-1 rounded-full px-3.5 text-[13px] font-bold transition-all after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']",
+                    selected ? 'bg-surface text-ink shadow-card' : 'text-ink-faint hover:text-ink-soft',
+                  )}
+                >
+                  {option.value === 'me' ? <LockIcon size={14} /> : null}
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         <div className="relative flex min-h-[48px] items-center justify-center" aria-live="polite">
           <Yen
             value={amount}
@@ -204,7 +279,7 @@ export function QuickEntry({
             </button>
           ) : null}
         </div>
-        {partner ? (
+        {partner && !isMe ? (
           <div
             role="radiogroup"
             aria-label="払った人"
@@ -237,7 +312,7 @@ export function QuickEntry({
       <fieldset className="mt-1">
         <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
           <legend className="text-sm font-bold text-ink">カテゴリ</legend>
-          {partner ? (
+          {partner && !isMe ? (
             <span className="flex items-center gap-2.5 text-[11px] font-semibold text-ink-faint">
               {members.map((member) => (
                 <span key={member.userId} className="flex items-center gap-1">
@@ -271,7 +346,7 @@ export function QuickEntry({
                   {CATEGORY_EMOJI[id]}
                 </span>
                 <span className="[word-break:keep-all]">{breakableCategoryLabel(id)}</span>
-                {partner ? (
+                {partner && !isMe ? (
                   <span className="absolute right-1.5 top-1.5">
                     {rule.type === 'split' ? (
                       <SplitDot size="sm" />
@@ -358,8 +433,12 @@ export function QuickEntry({
         </div>
       </section>
 
-      {/* 負担の変更とレシート (ふだんは閉じておく) */}
+      {/*
+        負担の変更とレシート (ふだんは閉じておく)。自分だけの記録には無いので隠す。
+        外さずに隠すのは、ふたりに戻したときに付けたレシートを残すため
+      */}
       <details
+        hidden={isMe}
         className="group rounded-[20px] border border-line/70 bg-surface shadow-card"
         open={initial.burdenMode !== 'rule' || Boolean(initial.receiptStoragePath)}
       >
@@ -411,7 +490,28 @@ export function QuickEntry({
       <div className="sticky bottom-0 z-10 -mx-4 mt-1 border-t border-line/70 bg-canvas/90 px-4 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2.5 backdrop-blur-xl backdrop-saturate-150">
         <div className="flex items-center gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-2.5" aria-live="polite">
-            {preview ? (
+            {isMe ? (
+              <>
+                <span
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-muted text-ink-soft"
+                  aria-hidden
+                >
+                  <LockIcon size={16} />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[11px] font-semibold text-ink-faint">
+                    自分だけの記録・{partner ? `${partner.label}には見えません` : 'あなたにだけ見えます'}
+                  </p>
+                  <p className="line-clamp-2 text-[13px] font-bold leading-snug text-ink">
+                    {amount <= 0
+                      ? '金額を入力してください'
+                      : !categoryId
+                        ? 'カテゴリを選んでください'
+                        : 'あなたにだけ見えます'}
+                  </p>
+                </div>
+              </>
+            ) : preview && !isMe ? (
               <>
                 <span
                   className={cn(

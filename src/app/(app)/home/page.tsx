@@ -3,9 +3,11 @@ import Link from 'next/link';
 import { requireSession } from '@/lib/auth/session';
 import { getHousehold } from '@/lib/data/household';
 import { getActiveInviteCode } from '@/lib/data/families';
+import { listMonthPersonalExpenses } from '@/lib/data/personal-expenses';
 import { listRecurring, postDueRecurring } from '@/lib/data/recurring';
 import { listMonthTransactions, listOpenTransactions } from '@/lib/data/transactions';
 import { computeNetBalance, summarizeMonth } from '@/lib/money/balance';
+import { buildMyMonth } from '@/lib/money/my-month';
 import { isDueToday, upcomingPayments } from '@/lib/money/recurring';
 import { currentJstMonthKey, jstInputToUtc, relativeDayLabel, todayJstDayKey } from '@/lib/datetime';
 import { findMember, toMemberViews, type MemberView } from '@/lib/members';
@@ -15,7 +17,14 @@ import { ButtonLink } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/avatar';
 import { Chip } from '@/components/ui/badge';
 import { CategoryIcon } from '@/components/ui/category-icon';
-import { ArrowRightIcon, CheckIcon, ChevronRightIcon, ReceiptIcon, SwapIcon } from '@/components/ui/icons';
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  LockIcon,
+  ReceiptIcon,
+  SwapIcon,
+} from '@/components/ui/icons';
 import { MemberDot } from '@/components/ui/member-dot';
 import { Yen } from '@/components/ui/yen';
 import { BurdenBar } from '@/features/money/burden-bar';
@@ -50,15 +59,22 @@ export default async function HomePage() {
    * 直列にすると Cloud Run のリクエスト時間が伸びて課金も増えるため。
    */
   const hasPartner = household.members.length >= 2;
-  const [monthTransactions, openTransactions, inviteCode] = await Promise.all([
+  const [monthTransactions, openTransactions, inviteCode, personalExpenses] = await Promise.all([
     listMonthTransactions({ familyId: session.familyId, yearMonth: monthKey }),
     listOpenTransactions(session.familyId),
     hasPartner ? Promise.resolve(null) : getActiveInviteCode(session.familyId),
+    listMonthPersonalExpenses({ userId: session.userId, yearMonth: monthKey }),
   ]);
 
   const members = toMemberViews(household.members, session.userId);
   const summary = summarizeMonth(monthTransactions, household.memberIds);
   const net = computeNetBalance(openTransactions, household.memberIds);
+  // 自分の記録 (自分だけの記録 + ふたりの支出の自分の負担)。ふたりの分は上で読んだ今月の記録を使い回す
+  const myMonth = buildMyMonth({
+    personal: personalExpenses,
+    transactions: monthTransactions,
+    userId: session.userId,
+  });
 
   // 金額を入力してもらう固定費 (毎回金額が変わるもの、支払う人が抜けたもの)
   const pendingInputs = recurring.filter(
@@ -284,6 +300,32 @@ export default async function HomePage() {
                   ))}
                 </ul>
               )}
+            </Card>
+          </section>
+
+          {/* 自分の記録 (自分にだけ見える) */}
+          <section>
+            <SectionHeader title="自分の記録" />
+            <Card className="overflow-hidden">
+              <Link
+                href="/me"
+                className="flex min-h-[68px] items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/60 active:bg-surface-muted"
+              >
+                <span
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-surface-muted text-ink-soft"
+                  aria-hidden
+                >
+                  <LockIcon size={20} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-semibold text-ink">{monthNumber}月の自分の支出</p>
+                  <p className="mt-0.5 truncate text-xs text-ink-faint">
+                    あなたにだけ見えます
+                  </p>
+                </div>
+                <Yen value={myMonth.total} className="shrink-0 text-base font-bold text-ink" />
+                <ChevronRightIcon size={18} className="shrink-0 text-ink-faint" />
+              </Link>
             </Card>
           </section>
         </div>

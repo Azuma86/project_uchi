@@ -8,6 +8,7 @@ import { getDb } from '@/lib/firebase/admin';
  * データモデル (詳細な設計理由は docs/couple-money-design.md を参照):
  *
  *   users/{userId}                                  ... ペアをまたぐユーザー情報
+ *   users/{userId}/personalExpenses/{expenseId}     ... 自分だけの記録 (相手は読めない)
  *   inviteCodes/{code}                              ... 招待コード -> familyId の逆引き
  *   families/{familyId}                             ... ペア (カテゴリの担当ルールを含む)
  *   families/{familyId}/members/{userId}            ... doc ID = Firebase UID (最大 2 人)
@@ -46,3 +47,9 @@ export const recurringDoc = (familyId: string, recurringId: string) =>
 export const settlementsCol = (familyId: string) => familyDoc(familyId).collection('settlements');
 export const settlementDoc = (familyId: string, settlementId: string) =>
   settlementsCol(familyId).doc(settlementId);
+
+/** 自分だけの記録。持ち主の userId はサーバーのセッションから渡す (クライアントの値を使わない) */
+export const personalExpensesCol = (userId: string) =>
+  userDoc(userId).collection('personalExpenses');
+export const personalExpenseDoc = (userId: string, expenseId: string) =>
+  personalExpensesCol(userId).doc(expenseId);

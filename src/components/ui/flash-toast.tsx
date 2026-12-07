@@ -19,6 +19,13 @@ const MESSAGES: Record<string, { message: string; actionHref?: string; actionLab
   deleted: { message: '記録を削除しました' },
   'fixed-saved': { message: '固定費を保存しました' },
   'fixed-deleted': { message: '固定費を削除しました' },
+  'me-saved': {
+    message: '記録しました（自分だけ）',
+    actionHref: '/add?scope=me',
+    actionLabel: '続けて記録',
+  },
+  'me-updated': { message: '保存しました' },
+  'me-deleted': { message: '記録を削除しました' },
 };
 
 export function FlashToast() {

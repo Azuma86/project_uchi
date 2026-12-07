@@ -219,10 +219,12 @@ Cloud Run は min-instances = 0 で動いていて、常駐プロセスがない
 | パス | 画面 | 内容 |
 |------|------|------|
 | `/home` | ホーム | はじめにやること (招待・担当・固定費) / 今月の負担 / 精算の状況 / 金額の入力待ちの固定費 / 7 日以内の引き落とし / 最近の記録 |
-| `/add` | 記録 | 金額と払った人 → カテゴリ → キーパッド、下に固定した「結果の見込み + 保存」。日付・メモはその下、負担の変更・レシートは折りたたみ |
+| `/add` | 記録 | 金額と払った人 → カテゴリ → キーパッド、下に固定した「結果の見込み + 保存」。日付・メモはその下、負担の変更・レシートは折りたたみ。上の「ふたりの支出 / 自分だけ」で自分だけの記録に切り替えられる (`?scope=me` で自分だけから始まる) |
 | `/transactions` | 履歴 | 月の切り替え / 月の合計と負担のバー / カテゴリ別 / 絞り込み (立替あり・未精算) / 日ごとの一覧 |
 | `/transactions/report` | レポート | 選んだ月までの 6 か月の推移 (月の平均・前月との差) / カテゴリ別の前月比 / 年間の固定費の見込み。履歴のヘッダーから開く |
 | `/transactions/[id]` | 記録の詳細 | 負担の内訳、レシート、おごりにする・編集・削除 |
+| `/me` | 自分の記録 | 自分だけの記録 + ふたりの支出の自分の負担を月ごとに。合計と内訳 / カテゴリ別 / 日ごとの一覧。ホームのカードと設定から開く (下のナビには置かない) |
+| `/me/[id]` | 自分の記録の詳細 | 編集・削除 |
 | `/settle` | 精算 | 未精算の立替の一覧と差し引きの結果、「精算した」、過去の精算と取り消し |
 | `/fixed-costs` | 固定費 | 一覧 (毎月・毎年の合計)、追加・編集・停止・削除 |
 | `/settings` | 設定 | プロフィール、招待コード、カテゴリの担当、ペアから抜ける |
@@ -259,7 +261,10 @@ Cloud Run は min-instances = 0 で動いていて、常駐プロセスがない
 
 ```
 users/{userId}
-  └── displayName, email, photoUrl, familyIds, lastActiveFamilyId
+  ├── displayName, email, photoUrl, familyIds, lastActiveFamilyId
+  │
+  └── personalExpenses/{expenseId}          ← 自分だけの記録 (本人だけが読める)
+        └── date, yearMonth ('2026-12', JST), amount, categoryId, memo, createdAt, updatedAt
 
 inviteCodes/{code}                          ← クライアントからは読めない
   └── familyId, createdBy, createdAt, expiresAt
@@ -290,7 +295,7 @@ families/{familyId}                         ← ペア
 
 - 担当ルールと表示するカテゴリは **ペアのドキュメントに埋め込む**。20 個しかなく、記録のたびに読むため
 - `yearMonth` は JST で書き込み時に確定する (月末深夜の記録が翌月に入る事故を防ぐ)
-- 複合インデックスは `transactions (yearMonth ASC, date DESC)` の 1 つだけ
+- 複合インデックスは `transactions (yearMonth ASC, date DESC)` と `personalExpenses (yearMonth ASC, date DESC)` の 2 つ
 
 ### 8.1 ペアは 2 人まで
 
@@ -306,7 +311,7 @@ families/{familyId}                         ← ペア
 
 | 層 | 内容 |
 |----|------|
-| Firestore Security Rules | ペアのメンバーだけが **読める**。クライアントからの書き込みはすべて禁止 |
+| Firestore Security Rules | ペアのメンバーだけが **読める**。自分だけの記録 (`users/{uid}/personalExpenses`) は本人だけが読める。クライアントからの書き込みはすべて禁止 |
 | Server Action | ペアへの所属 (`requireFamilyAccess`)、記録の状態 (精算済みは変更不可)、払った人・担当がメンバーか |
 | UI | 押せないボタンを出さない (防御ではない) |
 
@@ -342,7 +347,7 @@ families/{familyId}                         ← ペア
 |------|------|
 | **レポート** | 月ごとの推移、カテゴリ別の前月比、年間の固定費。完了 (`/transactions/report`、集計は [ADR 007](adr/007-report-aggregation.md)) |
 | **お金のカレンダー** | 引き落とし日・給料日・精算日を月のカレンダーに並べる |
-| **個人の記録 (`/me`)** | 自分だけが見られる支出の記録。相手からは見えない (Rules で本人だけに限定) |
+| **個人の記録 (`/me`)** | 自分だけが見られる支出の記録と、ふたりの支出の自分の負担を合わせて見る。完了 (`/me`、設計は [ADR 008](adr/008-personal-expenses.md)) |
 | **レシートの読み取り (OCR)** | レシートの写真から金額と日付を入れる (`src/lib/ocr` に Vision API の実装が残っている) |
 | **通知** | Cloud Scheduler で毎日実行し、固定費の自動記録と「今月の電気代はいくら?」「精算がたまっています」を通知する |
 | カテゴリの追加・並べ替え | 用意した 20 個以外を自分で作れるようにする (名前と絵文字) |

@@ -184,7 +184,8 @@ const LEGACY_USER_IDS = ['seed-user-dad', 'seed-user-mom', 'seed-user-kid'];
 async function resetSeedData(): Promise<void> {
   await db.recursiveDelete(db.collection('families').doc(FAMILY_ID));
   for (const user of USERS) {
-    await db.collection('users').doc(user.uid).delete();
+    // 自分だけの記録 (users/{uid}/personalExpenses) もまとめて消す
+    await db.recursiveDelete(db.collection('users').doc(user.uid));
   }
 
   await db.recursiveDelete(db.collection('families').doc(LEGACY_FAMILY_ID));
@@ -397,6 +398,34 @@ async function main(): Promise<void> {
     createdBy: TARO.uid,
   });
   console.log(`  先月分の精算を作成 (${net ? `${net.amount}円` : '相殺'})`);
+
+  // -------------------------------------------------------------------------
+  // 6) 自分だけの記録 (相手には見えない)
+  // -------------------------------------------------------------------------
+  const personalExpenses: { uid: string; date: Date; amount: number; categoryId: CategoryId; memo: string }[] = [
+    { uid: TARO.uid, date: jstDate(0), amount: 480, categoryId: 'dining', memo: 'コンビニのコーヒー' },
+    { uid: TARO.uid, date: jstDate(-2), amount: 1_650, categoryId: 'education', memo: '技術書' },
+    { uid: TARO.uid, date: jstDate(-5), amount: 3_300, categoryId: 'hobby', memo: 'ゲーム' },
+    { uid: HANAKO.uid, date: jstDate(-1), amount: 2_200, categoryId: 'clothing', memo: 'ヘアカット' },
+    { uid: HANAKO.uid, date: jstDate(-4), amount: 890, categoryId: 'dining', memo: 'ランチ' },
+  ];
+  for (const expense of personalExpenses) {
+    await db
+      .collection('users')
+      .doc(expense.uid)
+      .collection('personalExpenses')
+      .doc()
+      .set({
+        date: Timestamp.fromDate(expense.date),
+        yearMonth: yearMonthOf(expense.date),
+        amount: expense.amount,
+        categoryId: expense.categoryId,
+        memo: expense.memo,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+  }
+  console.log(`  自分だけの記録を ${personalExpenses.length} 件作成`);
 
   console.log('\n完了しました。以下でログインできます:\n');
   for (const user of USERS) {

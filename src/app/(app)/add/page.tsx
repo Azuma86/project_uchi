@@ -17,11 +17,12 @@ export const dynamic = 'force-dynamic';
  * 支出の記録画面。
  * ?recurring={固定費ID} で開くと、その固定費の内容 (カテゴリ・支払う人・名前) を入れた状態で始まる
  * (ホームの「金額の入力をお願いします」から来たとき)。
+ * ?scope=me で開くと「自分だけ」を選んだ状態で始まる (自分の記録の画面から来たとき)。
  */
 export default async function AddPage({
   searchParams,
 }: {
-  searchParams: Promise<{ recurring?: string }>;
+  searchParams: Promise<{ recurring?: string; scope?: string }>;
 }) {
   const session = await requireSession();
   const params = await searchParams;
@@ -77,6 +78,7 @@ export default async function AddPage({
           todayKey={todayKey}
           initial={initial}
           recurringId={recurring?.id ?? null}
+          initialScope={params.scope === 'me' ? 'me' : 'pair'}
         />
       </PageMain>
     </>
