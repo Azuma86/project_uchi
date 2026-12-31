@@ -117,7 +117,7 @@ export default async function HomePage() {
       <PageMain>
 
         <div className="flex flex-col gap-6">
-          <PendingEntries userId={session.userId} />
+          <PendingEntries userId={session.userId} members={members} />
 
           {!setupDone ? (
             <Card>

@@ -2,7 +2,13 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { dropFromDevice, updateOnDevice, useOfflineEntries } from '@/features/offline/use-offline-store';
+import { isFocusRoute } from '@/components/nav/nav-items';
+import {
+  dropFromDevice,
+  markFirstTryDone,
+  updateOnDevice,
+  useOfflineEntries,
+} from '@/features/offline/use-offline-store';
 import { saveOfflineProfile, type OfflineProfile } from '@/lib/offline/profile';
 import { sendEntry } from '@/lib/offline/send-entry';
 import { Toast } from '@/components/ui/toast';
@@ -27,7 +33,12 @@ export function OfflineSync({ profile }: { profile: OfflineProfile }) {
   const waitingCount = waiting.length;
   const latest = useRef(waiting);
   const running = useRef(false);
-  const [sent, setSent] = useState<{ count: number; serial: number } | null>(null);
+  const [sent, setSent] = useState<{
+    count: number;
+    serial: number;
+    /** お知らせを出した画面。まだ出していなければ null */
+    shownAt: string | null;
+  } | null>(null);
 
   useEffect(() => {
     latest.current = waiting;
@@ -60,18 +71,21 @@ export function OfflineSync({ profile }: { profile: OfflineProfile }) {
       running.current = false;
     }
     if (count > 0) {
-      setSent((prev) => ({ count, serial: (prev?.serial ?? 0) + 1 }));
+      setSent((prev) => ({ count, serial: (prev?.serial ?? 0) + 1, shownAt: null }));
       // 開いている画面の合計や一覧に、送った分を入れる
       router.refresh();
     }
   }, [router]);
 
   useEffect(() => {
-    if (waitingCount === 0) return;
+    if (waitingCount === 0) {
+      markFirstTryDone();
+      return;
+    }
     const onVisible = () => {
       if (document.visibilityState === 'visible') void flush();
     };
-    const first = window.setTimeout(flush);
+    const first = window.setTimeout(() => void flush().then(markFirstTryDone));
     const timer = window.setInterval(onVisible, RETRY_MS);
     window.addEventListener('online', flush);
     document.addEventListener('visibilitychange', onVisible);
@@ -83,8 +97,14 @@ export function OfflineSync({ profile }: { profile: OfflineProfile }) {
     };
   }, [waitingCount, flush]);
 
-  // 記録画面ではテンキーに重なるので、別の画面に移ってから出す
-  if (!sent || pathname === '/add') return null;
+  // 記録や編集の画面では入力欄に重なるので、別の画面に移ってから出す。
+  // 一度出したら、画面を移ったところで終わりにする (戻ったときにもう一度出さない)
+  if (sent && sent.shownAt === null && !isFocusRoute(pathname)) {
+    setSent({ ...sent, shownAt: pathname });
+  } else if (sent && sent.shownAt !== null && sent.shownAt !== pathname) {
+    setSent(null);
+  }
+  if (!sent || sent.shownAt === null) return null;
   return (
     <Toast
       key={sent.serial}

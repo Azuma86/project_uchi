@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PendingEntries } from '@/features/offline/pending-entries';
-import { useOfflineProfile } from '@/features/offline/use-offline-store';
+import { useOfflineEntries, useOfflineProfile } from '@/features/offline/use-offline-store';
 import { QuickEntry } from '@/features/transactions/quick-entry';
+import { cn } from '@/lib/cn';
 import { todayJstDayKey } from '@/lib/datetime';
 import { Button } from '@/components/ui/button';
 import { Card, EmptyState, PageMain } from '@/components/ui/card';
@@ -31,7 +32,15 @@ async function isReachable(): Promise<boolean> {
  * iPhone は裏に回したアプリを閉じずに残すので、圏外の画面のまま、つながった場所で開き直すことがある。
  * 入力の途中では移らない (打った金額が消えるため)。
  */
-function useReturnWhenConnected(editing: React.RefObject<boolean>) {
+function useReturnWhenConnected({
+  editing,
+  onShow,
+  openApp,
+}: {
+  editing: React.RefObject<boolean>;
+  onShow: () => void;
+  openApp: () => void;
+}) {
   useEffect(() => {
     let probing = false;
     async function tryReturn() {
@@ -48,20 +57,24 @@ function useReturnWhenConnected(editing: React.RefObject<boolean>) {
     if (url.searchParams.has('fallback')) window.history.replaceState(null, '', url.pathname);
     else void tryReturn();
 
+    function onVisibilityChange() {
+      if (document.visibilityState !== 'visible') return;
+      onShow();
+      void tryReturn();
+    }
+    // 移った先から「戻る」で、移る直前の状態のまま戻されたとき
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) onVisibilityChange();
+    }
     window.addEventListener('online', tryReturn);
-    document.addEventListener('visibilitychange', tryReturn);
+    window.addEventListener('pageshow', onPageShow);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('online', tryReturn);
-      document.removeEventListener('visibilitychange', tryReturn);
+      window.removeEventListener('pageshow', onPageShow);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [editing]);
-}
-
-/** アプリの入口から開き直す (Service Worker がもう一度ネットワークを試す) */
-function openApp() {
-  // router.push だとページを読み直さないので、Service Worker を通らず、控えの画面のまま失敗する
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-  window.location.assign('/');
+  }, [editing, onShow, openApp]);
 }
 
 /**
@@ -74,16 +87,43 @@ export function OfflineScreen() {
   const onEditingChange = useCallback((next: boolean) => {
     editing.current = next;
   }, []);
-  useReturnWhenConnected(editing);
+  // 画面を開いたまま日付が変わったら、入力の途中でなければ「今日」を入れ直す
+  const [todayKey, setTodayKey] = useState(todayJstDayKey);
+  const [retry, setRetry] = useState<'idle' | 'checking' | 'failed' | 'editing' | 'opening'>('idle');
+  const onShow = useCallback(() => {
+    setRetry('idle');
+    if (!editing.current) setTodayKey(todayJstDayKey());
+  }, []);
+  /** アプリの入口から開き直す。画面が替わるまで数秒かかるので、その間は入力できなくする */
+  const openApp = useCallback(() => {
+    setRetry('opening');
+    // router.push だとページを読み直さないので、Service Worker を通らず、控えの画面のまま失敗する
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign('/');
+  }, []);
+  useReturnWhenConnected({ editing, onShow, openApp });
   const profile = useOfflineProfile();
-  const [retry, setRetry] = useState<'idle' | 'checking' | 'failed'>('idle');
+  const unsent = useOfflineEntries(profile?.userId ?? null).length;
 
   /** 先につながるか確かめる。いきなり開き直すと、つながらないときに入力の途中の内容が消える */
   async function reconnect() {
     setRetry('checking');
-    if (await isReachable()) openApp();
-    else setRetry('failed');
+    if (!(await isReachable())) setRetry('failed');
+    else if (editing.current) setRetry('editing');
+    else openApp();
   }
+
+  const statusText = {
+    idle: !profile
+      ? null
+      : unsent > 0
+        ? `未送信${unsent}件・つながったら送ります`
+        : '端末に預かり、つながったら送ります',
+    checking: 'つながるか確かめています',
+    failed: 'まだつながりません',
+    editing: '入力中の記録を先に保存してください',
+    opening: 'アプリを開いています',
+  }[retry];
 
   return (
     <div className="min-h-dvh">
@@ -93,19 +133,23 @@ export function OfflineScreen() {
             <h1 className="truncate text-[17px] font-bold leading-tight tracking-tight text-ink">
               {profile ? '圏外で記録' : 'オフライン'}
             </h1>
-            <p role="status" className="truncate text-xs text-ink-faint">
-              {retry === 'failed'
-                ? 'まだつながりません'
-                : profile
-                  ? '端末に預かり、つながったら送ります'
-                  : null}
+            <p
+              role="status"
+              className={cn(
+                'truncate text-xs',
+                retry === 'failed' || retry === 'editing'
+                  ? 'font-semibold text-warn'
+                  : 'text-ink-faint',
+              )}
+            >
+              {statusText}
             </p>
           </div>
           <Button
             type="button"
             variant="soft"
             size="sm"
-            pending={retry === 'checking'}
+            pending={retry === 'checking' || retry === 'opening'}
             onClick={reconnect}
           >
             つなぎ直す
@@ -125,19 +169,20 @@ export function OfflineScreen() {
         </PageMain>
       ) : (
         <PageMain size="narrow" flushBottom>
-          <div className="flex flex-col gap-3">
+          <div inert={retry === 'opening'} className="flex flex-col gap-3">
             <QuickEntry
+              key={todayKey}
               familyId={profile.familyId}
               userId={profile.userId}
               members={profile.members}
               rules={profile.rules}
               visibleCategoryIds={profile.visibleCategoryIds}
-              todayKey={todayJstDayKey()}
+              todayKey={todayKey}
               initial={{
                 amount: null,
                 categoryId: null,
                 paidBy: profile.userId,
-                date: todayJstDayKey(),
+                date: todayKey,
                 memo: '',
                 burdenMode: 'rule',
                 receiptStoragePath: null,
@@ -147,7 +192,7 @@ export function OfflineScreen() {
               onEditingChange={onEditingChange}
             />
             <div className="pb-8">
-              <PendingEntries userId={profile.userId} />
+              <PendingEntries userId={profile.userId} members={profile.members} offline />
             </div>
           </div>
         </PageMain>

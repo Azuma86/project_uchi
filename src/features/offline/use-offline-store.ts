@@ -2,6 +2,7 @@
 
 import { useMemo, useSyncExternalStore } from 'react';
 import {
+  getOfflineEntry,
   listOfflineEntries,
   offlineEntriesFingerprint,
   patchOfflineEntry,
@@ -30,6 +31,20 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
+/**
+ * 記録画面が送っている最中の記録。
+ * 途中でアプリが閉じられても失わないよう、送る前から端末に置くが、結果が出るまでは
+ * 「送信待ち」として見せず、offline-sync.tsx にも送らせない。
+ * メモリに持つので、閉じられたら印は消え、次に開いたときに送信待ちとして送られる。
+ */
+const sending = new Set<string>();
+
+export function setSending(id: string, isSending: boolean): void {
+  if (isSending) sending.add(id);
+  else sending.delete(id);
+  window.dispatchEvent(new Event(CHANGED));
+}
+
 export function keepOnDevice(entry: OfflineEntry): boolean {
   const kept = putOfflineEntry(window.localStorage, entry);
   window.dispatchEvent(new Event(CHANGED));
@@ -46,6 +61,11 @@ export function updateOnDevice(
   return entry;
 }
 
+/** 端末に預かっている記録。無ければ null */
+export function offlineEntryOf(id: string): OfflineEntry | null {
+  return getOfflineEntry(window.localStorage, id);
+}
+
 export function dropFromDevice(id: string): void {
   removeOfflineEntry(window.localStorage, id);
   window.dispatchEvent(new Event(CHANGED));
@@ -55,12 +75,33 @@ export function dropFromDevice(id: string): void {
 export function useOfflineEntries(userId: string | null): OfflineEntry[] {
   const fingerprint = useSyncExternalStore(
     subscribe,
-    () => offlineEntriesFingerprint(window.localStorage),
+    () => `${offlineEntriesFingerprint(window.localStorage)}${[...sending].join()}`,
     () => '',
   );
   return useMemo(
-    () => (fingerprint && userId ? listOfflineEntries(window.localStorage, userId) : []),
+    () =>
+      fingerprint && userId
+        ? listOfflineEntries(window.localStorage, userId).filter(({ id }) => !sending.has(id))
+        : [],
     [fingerprint, userId],
+  );
+}
+
+let firstTryDone = false;
+
+/** 画面を開いて最初の送信を試し終えた (offline-sync.tsx) */
+export function markFirstTryDone(): void {
+  if (firstTryDone) return;
+  firstTryDone = true;
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+/** すぐに送り終える記録を一瞬だけ出して、下のボタンの位置をずらさないために使う */
+export function useFirstTryDone(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => firstTryDone,
+    () => false,
   );
 }
 

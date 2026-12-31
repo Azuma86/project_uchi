@@ -19,11 +19,12 @@ export const dynamic = 'force-dynamic';
  * ?recurring={固定費ID}&month={年月} で開くと、その固定費の内容 (カテゴリ・支払う人・名前) を
  * 入れた状態で始まる (ホームの「金額の入力をお願いします」から来たとき)。
  * ?scope=me で開くと「自分だけ」を選んだ状態で始まる (自分の記録の画面から来たとき)。
+ * ?retry={ID} で開くと、受け付けられずに端末に残っている記録の内容を入れた状態で始まる。
  */
 export default async function AddPage({
   searchParams,
 }: {
-  searchParams: Promise<{ recurring?: string; month?: string; scope?: string }>;
+  searchParams: Promise<{ recurring?: string; month?: string; scope?: string; retry?: string }>;
 }) {
   const session = await requireSession();
   const params = await searchParams;
@@ -91,6 +92,7 @@ export default async function AddPage({
           initial={initial}
           recurring={recurring && recurringMonth ? { id: recurring.id, month: recurringMonth } : null}
           initialScope={params.scope === 'me' ? 'me' : 'pair'}
+          retryId={params.retry ?? null}
         />
       </PageMain>
     </>

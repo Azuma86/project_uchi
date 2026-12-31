@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { recordPairExpense, verifyReceipt } from '@/features/transactions/record';
+import { recordRecurringExpense, verifyReceipt } from '@/features/transactions/record';
 import { requireFamilyAccess } from '@/lib/auth/session';
 import { getHousehold } from '@/lib/data/household';
 import {
@@ -72,7 +72,7 @@ export async function recordRecurringAction(
     }
 
     const session = await requireFamilyAccess(parsed.data.familyId);
-    transactionId = await recordPairExpense({
+    transactionId = await recordRecurringExpense({
       session,
       input: parsed.data.transaction,
       recurring: parsed.data.recurring,

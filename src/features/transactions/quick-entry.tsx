@@ -33,6 +33,7 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { FormError, TextInput, choiceClass } from '@/components/ui/field';
 import {
+  AlertIcon,
   BackspaceIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -126,10 +127,45 @@ type QuickEntryProps = {
   onEditingChange?: (editing: boolean) => void;
 };
 
-export function QuickEntry(props: QuickEntryProps) {
-  // 端末に預かったあとの「続けて記録」は、フォームを作り直して最初の状態に戻す (ID も新しくなる)
-  const [round, setRound] = useState(0);
-  return <QuickEntryForm key={round} {...props} onRestart={() => setRound((n) => n + 1)} />;
+export function QuickEntry({
+  retryId = null,
+  ...props
+}: QuickEntryProps & {
+  /** 受け付けられなかった記録を入力し直すとき、端末に預かっているその記録の ID (/add?retry=) */
+  retryId?: string | null;
+}) {
+  // round が変わるとフォームを作り直す。「続けて記録」では最初の状態に戻し、ID も新しくする
+  const [form, setForm] = useState<{ round: number; from: OfflineEntry | null }>({
+    round: 0,
+    from: null,
+  });
+  const restartWith = (from: OfflineEntry | null) =>
+    setForm((current) => ({ round: current.round + 1, from }));
+
+  // 端末の中身はブラウザでしか読めないので、読めたときに 1 回だけ、内容を入れたフォームに替える
+  const retrying = useOfflineEntries(retryId ? props.userId : null).find(({ id }) => id === retryId);
+  if (retrying && form.round === 0) restartWith(retrying);
+
+  const { from } = form;
+  const refilled = from && {
+    initialScope: from.scope,
+    entryId: from.id,
+    initial: {
+      ...from,
+      paidBy: props.members.some(({ userId }) => userId === from.paidBy) ? from.paidBy : props.userId,
+      receiptStoragePath: null,
+      receiptUrl: null,
+    },
+  };
+  return (
+    <QuickEntryForm
+      key={form.round}
+      {...props}
+      {...refilled}
+      onRestart={() => restartWith(null)}
+      onRefill={restartWith}
+    />
+  );
 }
 
 function QuickEntryForm({
@@ -144,8 +180,15 @@ function QuickEntryForm({
   initialScope = 'pair',
   offline = false,
   onEditingChange,
+  entryId = null,
   onRestart,
-}: QuickEntryProps & { onRestart: () => void }) {
+  onRefill,
+}: QuickEntryProps & {
+  /** 入力し直す記録の ID。同じ ID で送るので、預かっている分と入れ替わる */
+  entryId?: string | null;
+  onRestart: () => void;
+  onRefill: (entry: OfflineEntry) => void;
+}) {
   const isPairEdit = Boolean(initial.transactionId);
   const isPersonalEdit = Boolean(initial.personalExpenseId);
   const isEdit = isPairEdit || isPersonalEdit;
@@ -176,13 +219,15 @@ function QuickEntryForm({
   const partner = findPartner(members);
   const yesterdayKey = addDaysToDayKey(todayKey, -1);
 
+  const busyRef = useRef(false);
+
   // PC では数字キー・「+」・バックスペースでも金額を入力できるようにする
   // (メモ欄などに入力中のときは横取りしない)
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || busyRef.current) return;
       if (/^[0-9+]$/.test(event.key)) {
         setAmountEntry((current) => pressAmountKey(current, event.key as AmountKey));
       } else if (event.key === 'Backspace') {
@@ -232,7 +277,7 @@ function QuickEntryForm({
   }, [amount, burdenMode, categoryId, memberIds, members, paidBy, partner, rules]);
 
   // 端末で作る記録の ID。同じフォームから送り直す間は変えない (届いていた記録を 2 件にしないため)
-  const entryIdRef = useRef<string | null>(null);
+  const entryIdRef = useRef<string | null>(entryId);
 
   /** 新しい記録の内容。編集と固定費の金額の入力は null (端末に預からず、Server Action で送る) */
   function entryToKeep(formData: FormData): OfflineEntry | null {
@@ -273,6 +318,8 @@ function QuickEntryForm({
       if (result.success === SAVED) {
         // 続けて記録しやすいよう、一覧に戻って「記録しました」を出す (id は「取り消す」に使う)
         router.push(isMe ? `/me?done=me-saved&id=${entry.id}` : `/home?done=saved&id=${entry.id}`);
+        // 「戻る」で開く前の画面にも、いまの記録を入れる
+        router.refresh();
       }
       return result;
     },
@@ -280,8 +327,18 @@ function QuickEntryForm({
   );
   // 保存できたあと、画面が移るまでの間も「保存中」のままにする
   const busy = pending || state.success === SAVED;
+  useEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
 
-  const editing = state.success !== KEPT && (amount > 0 || categoryId !== null || memo !== '');
+  const editing =
+    state.success !== KEPT &&
+    (amountEntry.some((term) => term !== '') ||
+      categoryId !== null ||
+      memo !== '' ||
+      date !== initial.date ||
+      paidBy !== initial.paidBy ||
+      burdenMode !== initial.burdenMode);
   useEffect(() => onEditingChange?.(editing), [editing, onEditingChange]);
 
   const canSubmit = amount > 0 && categoryId !== null && !busy;
@@ -294,14 +351,16 @@ function QuickEntryForm({
         entryId={state.data?.entryId ?? ''}
         userId={userId}
         offline={offline}
-        summary={`${memo.trim() || (categoryId ? CATEGORY_LABEL[categoryId] : '')} ${formatYen(amount)}`}
+        summary={state.data?.summary ?? ''}
         onRestart={onRestart}
+        onRefill={onRefill}
       />
     );
   }
 
   return (
-    <form action={action} className="flex flex-col gap-3">
+    // 保存中 (最長 12 秒) に金額などを変えても反映されないので、触れないようにしておく
+    <form action={action} inert={busy} className="flex flex-col gap-3">
       <input type="hidden" name="familyId" value={familyId} />
       {initial.transactionId ? (
         <input type="hidden" name="transactionId" value={initial.transactionId} />
@@ -678,33 +737,63 @@ function KeptNotice({
   offline,
   summary,
   onRestart,
+  onRefill,
 }: {
   entryId: string;
   userId: string;
   offline: boolean;
   summary: string;
   onRestart: () => void;
+  onRefill: (entry: OfflineEntry) => void;
 }) {
-  // 端末から無くなっていたら、この画面を出している間に送り終えている
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // フォームと入れ替わったことが読み上げで分かるよう、見出しに移る
+  useEffect(() => headingRef.current?.focus(), []);
+
   const entry = useOfflineEntries(userId).find((candidate) => candidate.id === entryId);
+  // 圏外の画面では送らないので、端末から無くなったのは下の一覧で捨てられたとき
+  const discarded = offline && !entry;
+  useEffect(() => {
+    if (discarded) onRestart();
+  }, [discarded, onRestart]);
+  if (discarded) return null;
+
+  const [title, detail] = !entry
+    ? ['記録しました', '通信が戻ったので、預かっていた記録を送りました']
+    : entry.error
+      ? ['受け付けられませんでした', entry.error]
+      : ['端末に預かりました', '次につながった状態でアプリを開くと、自動で送ります'];
+
   return (
     <Card className="flex flex-col items-center gap-1 px-5 py-8 text-center">
-      <span className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-        <CheckIcon size={26} />
+      <span
+        className={cn(
+          'mb-2 flex h-12 w-12 items-center justify-center rounded-2xl',
+          entry?.error ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-accent',
+        )}
+      >
+        {entry?.error ? <AlertIcon size={26} /> : <CheckIcon size={26} />}
       </span>
-      <h2 role="status" className="text-lg font-bold text-ink">
-        {entry ? '端末に預かりました' : '記録しました'}
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        role="status"
+        className="text-lg font-bold text-ink outline-none"
+      >
+        {title}
       </h2>
       <p className="text-[15px] font-semibold text-ink-soft">{summary}</p>
-      <p className="mt-1 text-sm leading-relaxed text-ink-faint">
-        {entry
-          ? '次につながった状態でアプリを開くと、自動で送ります'
-          : '通信が戻ったので、預かっていた記録を送りました'}
-      </p>
+      <p className="mt-1 text-sm leading-relaxed text-ink-faint">{detail}</p>
       <div className="mt-5 flex w-full flex-col gap-2">
-        <Button type="button" size="lg" onClick={onRestart}>
-          続けて記録
-        </Button>
+        {entry?.error ? (
+          <Button type="button" size="lg" onClick={() => onRefill(entry)}>
+            入力し直す
+          </Button>
+        ) : (
+          <Button type="button" size="lg" onClick={onRestart}>
+            続けて記録
+          </Button>
+        )}
         {offline ? null : (
           <ButtonLink href="/home" variant="secondary" size="lg">
             ホームへ

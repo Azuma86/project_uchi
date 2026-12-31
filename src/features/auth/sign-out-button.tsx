@@ -59,7 +59,7 @@ export function SignOutButton({
           size={size}
           pending={busy}
           title={`まだ送っていない記録が${unsent}件あります`}
-          description="ログアウトしても記録はこの端末に残り、次にあなたがこの端末でログインしたときに送ります。"
+          description="ログアウトしても記録はこの端末に残り、次にあなたがこの端末でログインすると続きから扱えます。"
           confirmLabel="ログアウト"
         >
           {label}

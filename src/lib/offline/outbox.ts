@@ -77,6 +77,10 @@ export function listOfflineEntries(store: Store, userId: string): OfflineEntry[]
   return entries.sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.id.localeCompare(b.id));
 }
 
+export function getOfflineEntry(store: Store, id: string): OfflineEntry | null {
+  return parseEntry(store.getItem(PREFIX + id));
+}
+
 /** @returns 預かれたか。容量不足やプライベートブラウズで書けないことがある */
 export function putOfflineEntry(store: Store, entry: OfflineEntry): boolean {
   try {
@@ -96,7 +100,7 @@ export function patchOfflineEntry(
   id: string,
   patch: Partial<Pick<OfflineEntry, 'maybeSent' | 'error'>>,
 ): OfflineEntry | null {
-  const current = parseEntry(store.getItem(PREFIX + id));
+  const current = getOfflineEntry(store, id);
   if (!current) return null;
   const next = { ...current, ...patch };
   putOfflineEntry(store, next);

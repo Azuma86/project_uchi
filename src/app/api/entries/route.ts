@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { recordPairExpense } from '@/features/transactions/record';
+import { recordNewExpense } from '@/features/transactions/record';
 import { toFormState } from '@/lib/actions';
 import { getSessionContext, requireFamilyAccess } from '@/lib/auth/session';
 import { createPersonalExpense } from '@/lib/data/personal-expenses';
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
       const { date, amount, categoryId, memo } = input;
       await createPersonalExpense({ userId, id, input: { date, amount, categoryId, memo } });
     } else {
-      await recordPairExpense({ session: await requireFamilyAccess(familyId), id, input });
+      await recordNewExpense({ session: await requireFamilyAccess(familyId), id, input });
     }
     return reply({ status: 'saved', id }, 200);
   } catch (error) {
