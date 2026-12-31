@@ -200,6 +200,14 @@ export type BurdenMode = (typeof BURDEN_MODES)[number];
 export const SETTLE_STATUSES = ['none', 'open', 'settled'] as const;
 export type SettleStatus = (typeof SETTLE_STATUSES)[number];
 
+/** 記録へのひとこと。記録のドキュメントの中に配列で持つ */
+export type TransactionComment = {
+  id: string;
+  userId: string;
+  text: string;
+  createdAt: string;
+};
+
 /** families/{familyId}/transactions/{transactionId} */
 export type Transaction = {
   id: string;
@@ -227,6 +235,10 @@ export type Transaction = {
   /** 固定費から作られた記録なら、その固定費の ID */
   recurringId: string | null;
   receiptStoragePath: string | null;
+  /** ひとこと (古い順) */
+  comments: TransactionComment[];
+  /** 相手のひとことをまだ読んでいない人 */
+  commentUnreadBy: string[];
   createdBy: string;
   createdAt: string;
   updatedAt: string;

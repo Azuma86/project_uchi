@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import type { ComponentProps, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
 import { AlertIcon, CheckIcon } from '@/components/ui/icons';
 
@@ -55,7 +55,7 @@ export function TextInput({
   className,
   inputSize = 'md',
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { inputSize?: keyof typeof INPUT_SIZE }) {
+}: ComponentProps<'input'> & { inputSize?: keyof typeof INPUT_SIZE }) {
   return <input className={cn(CONTROL, INPUT_SIZE[inputSize], className)} {...props} />;
 }
 

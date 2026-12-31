@@ -42,6 +42,8 @@ function shared(overrides: Partial<Transaction>): Transaction {
     settlementId: null,
     recurringId: null,
     receiptStoragePath: null,
+    comments: [],
+    commentUnreadBy: [],
     createdBy: ME,
     createdAt: '2026-12-06T01:00:00.000Z',
     updatedAt: '2026-12-06T01:00:00.000Z',

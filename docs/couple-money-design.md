@@ -232,11 +232,11 @@ Cloud Run は min-instances = 0 で動いていて、常駐プロセスがない
 
 | パス | 画面 | 内容 |
 |------|------|------|
-| `/home` | ホーム | はじめにやること (招待・担当・固定費) / 今月の負担 / 精算の状況 / 金額の入力待ちの固定費 / 7 日以内の引き落とし / 最近の記録 |
+| `/home` | ホーム | はじめにやること (招待・担当・固定費) / 今月の負担 / 精算の状況 / 届いたひとこと / 金額の入力待ちの固定費 / 7 日以内の引き落とし / 最近の記録 |
 | `/add` | 記録 | 金額と払った人 → カテゴリ → キーパッド、下に固定した「結果の見込み + 保存」。日付・メモはその下、負担の変更・レシートは折りたたみ。上の「ふたりの支出 / 自分だけ」で自分だけの記録に切り替えられる (`?scope=me` で自分だけから始まる) |
 | `/transactions` | 履歴 | 月の切り替え / 月の合計と負担のバー / カテゴリ別 / 絞り込み (立替あり・未精算) / 日ごとの一覧 |
 | `/transactions/report` | レポート | 選んだ月までの 6 か月の推移 (月の平均・前月との差) / カテゴリ別の前月比 / 年間の固定費の見込み。履歴のヘッダーから開く |
-| `/transactions/[id]` | 記録の詳細 | 負担の内訳、レシート、おごりにする・編集・削除 |
+| `/transactions/[id]` | 記録の詳細 | 負担の内訳、ひとこと、レシート、おごりにする・編集・削除 |
 | `/me` | 自分の記録 | 自分だけの記録 + ふたりの支出の自分の負担を月ごとに。合計と内訳 / カテゴリ別 / 日ごとの一覧。ホームのカードと設定から開く (下のナビには置かない) |
 | `/me/[id]` | 自分の記録の詳細 | 編集・削除 |
 | `/settle` | 精算 | 未精算の立替の一覧と差し引きの結果、「精算した」、過去の精算と取り消し |
@@ -309,6 +309,7 @@ families/{familyId}                         ← ペア
   │     └── date, yearMonth ('2026-12', JST), amount, categoryId, memo,
   │         paidBy, burdenMode, shares { uid: 円 }, advance,
   │         settleStatus, settlementId, recurringId, receiptStoragePath,
+  │         comments [{ id, userId, text, createdAt }], commentUnreadBy uid[],
   │         createdBy, createdAt, updatedAt
   │
   ├── recurring/{recurringId}               ← 固定費
@@ -322,6 +323,8 @@ families/{familyId}                         ← ペア
 
 - 担当ルールと表示するカテゴリは **ペアのドキュメントに埋め込む**。20 個しかなく、記録のたびに読むため
 - `yearMonth` は JST で書き込み時に確定する (月末深夜の記録が翌月に入る事故を防ぐ)
+- ひとことは **記録のドキュメントに埋め込む**。一覧に印を出すのに追加の読み取りが要らず、記録を消せば一緒に消える。
+  未読は `commentUnreadBy` の `array-contains` だけで引ける (複合インデックスは要らない)
 - 複合インデックスは `transactions (yearMonth ASC, date DESC)` と `personalExpenses (yearMonth ASC, date DESC)` の 2 つ
 
 ### 8.1 ペアは 2 人まで

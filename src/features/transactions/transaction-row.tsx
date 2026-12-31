@@ -5,7 +5,7 @@ import { formatJstDateWithWeekday } from '@/lib/datetime';
 import { findMember, type MemberView } from '@/lib/members';
 import { SettleBadge } from '@/components/ui/badge';
 import { CategoryIcon } from '@/components/ui/category-icon';
-import { ReceiptIcon, RepeatIcon } from '@/components/ui/icons';
+import { CommentIcon, ReceiptIcon, RepeatIcon } from '@/components/ui/icons';
 import { Yen } from '@/components/ui/yen';
 
 /**
@@ -49,6 +49,12 @@ export function TransactionRow({
           ) : null}
           {transaction.receiptStoragePath ? (
             <ReceiptIcon size={13} aria-label="レシートあり" role="img" aria-hidden={false} />
+          ) : null}
+          {transaction.comments.length > 0 ? (
+            <span className="flex shrink-0 items-center gap-0.5 font-semibold text-ink-soft">
+              <CommentIcon size={13} aria-label="ひとこと" role="img" aria-hidden={false} />
+              <span className="tabular">{transaction.comments.length}</span>
+            </span>
           ) : null}
         </p>
       </div>

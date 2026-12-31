@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { requireSession } from '@/lib/auth/session';
 import { getHousehold } from '@/lib/data/household';
 import { getActiveInviteCode } from '@/lib/data/families';
+import { listTransactionsWithUnreadComments } from '@/lib/data/comments';
 import { listMonthPersonalExpenses } from '@/lib/data/personal-expenses';
 import { listRecurring, postDueRecurring } from '@/lib/data/recurring';
 import { listMonthTransactions, listOpenTransactions } from '@/lib/data/transactions';
@@ -17,6 +18,7 @@ import {
   todayJstDayKey,
 } from '@/lib/datetime';
 import { findMember, toMemberViews, type MemberView } from '@/lib/members';
+import { CATEGORY_LABEL } from '@/lib/types';
 import { AppHeader } from '@/components/nav/app-header';
 import { Card, EmptyState, PageMain, SectionHeader } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
@@ -66,11 +68,18 @@ export default async function HomePage() {
    * 直列にすると Cloud Run のリクエスト時間が伸びて課金も増えるため。
    */
   const hasPartner = household.members.length >= 2;
-  const [monthTransactions, openTransactions, inviteCode, personalExpenses] = await Promise.all([
+  const [
+    monthTransactions,
+    openTransactions,
+    inviteCode,
+    personalExpenses,
+    commented,
+  ] = await Promise.all([
     listMonthTransactions({ familyId: session.familyId, yearMonth: monthKey }),
     listOpenTransactions(session.familyId),
     hasPartner ? Promise.resolve(null) : getActiveInviteCode(session.familyId),
     listMonthPersonalExpenses({ userId: session.userId, yearMonth: monthKey }),
+    listTransactionsWithUnreadComments({ familyId: session.familyId, userId: session.userId }),
   ]);
 
   const members = toMemberViews(household.members, session.userId);
@@ -196,6 +205,42 @@ export default async function HomePage() {
                 ) : null}
               </Card>
             )
+          ) : null}
+
+          {/* 相手から届いた、まだ読んでいないひとこと */}
+          {commented.length > 0 ? (
+            <section>
+              <SectionHeader title="ひとことが届いています" meta={`${commented.length}件`} />
+              <Card className="overflow-hidden">
+                <ul className="divide-y divide-line/70">
+                  {commented.slice(0, 5).map((transaction) => {
+                    const latest = transaction.comments
+                      .filter((comment) => comment.userId !== session.userId)
+                      .at(-1);
+                    return (
+                      <li key={transaction.id}>
+                        <Link
+                          href={`/transactions/${transaction.id}`}
+                          className="flex min-h-[64px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-muted/60 active:bg-surface-muted"
+                        >
+                          <CategoryIcon categoryId={transaction.categoryId} size="sm" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[15px] font-semibold text-ink">
+                              {latest?.text}
+                            </span>
+                            <span className="block truncate text-xs text-ink-faint">
+                              {transaction.memo || CATEGORY_LABEL[transaction.categoryId]} ・{' '}
+                              <Yen value={transaction.amount} />
+                            </span>
+                          </span>
+                          <ChevronRightIcon size={18} className="shrink-0 text-ink-faint" />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            </section>
           ) : null}
 
           {/* 金額の入力待ちの固定費 */}
