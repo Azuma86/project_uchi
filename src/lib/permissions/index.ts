@@ -1,5 +1,5 @@
 import type { Transaction } from '@/lib/types';
-import { conflict } from '@/lib/errors';
+import { conflict, forbidden } from '@/lib/errors';
 
 /**
  * 権限判定ロジック (純粋関数)。
@@ -42,6 +42,27 @@ export function canTreat(params: {
     params.tx.advance > 0 &&
     params.tx.settleStatus === 'open'
   );
+}
+
+/** 「取り消す」を受け付ける時間。お知らせは数秒で消えるが、通信が遅いときのために余裕を持たせる */
+export const UNDO_CREATE_WINDOW_MS = 15 * 60 * 1000;
+
+/**
+ * 記録した直後の「取り消す」ができるか確かめる。
+ * 自分が記録したばかりのものだけを対象にし、古い記録や相手の記録は詳細画面の削除に任せる。
+ */
+export function assertCanUndoCreate(params: {
+  userId: string;
+  record: Pick<Transaction, 'createdBy' | 'createdAt' | 'settleStatus'>;
+  now: Date;
+}): void {
+  if (params.record.createdBy !== params.userId) {
+    throw forbidden('自分が記録したものだけ取り消せます。');
+  }
+  assertCanModifyTransaction(params.record);
+  if (params.now.getTime() - Date.parse(params.record.createdAt) > UNDO_CREATE_WINDOW_MS) {
+    throw conflict('時間がたったため取り消せません。記録の詳細から削除してください。');
+  }
 }
 
 export function assertCanModifyTransaction(tx: Pick<Transaction, 'settleStatus'>): void {

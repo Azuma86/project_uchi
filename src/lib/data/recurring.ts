@@ -15,6 +15,7 @@ import {
   initialLastPostedMonth,
   lastPostedMonthAfterEdit,
   pendingMonths,
+  recurringTransactionId,
   unresolvedMonthBeforeEdit,
 } from '@/lib/money/recurring';
 import {
@@ -185,11 +186,6 @@ export async function deleteRecurring(params: {
   const snap = await ref.get();
   if (!snap.exists) throw notFound('固定費が見つかりません。');
   await ref.delete();
-}
-
-/** 自動・手入力のどちらで記録しても同じ ID になるので、1 か月分は 1 件しか作れない */
-export function recurringTransactionId(recurringId: string, monthKey: string): string {
-  return `rec_${recurringId}_${monthKey}`;
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   deletePersonalExpense,
   updatePersonalExpense,
 } from '@/lib/data/personal-expenses';
+import { undoCreatePersonalExpense } from '@/lib/data/undo-create';
 import {
   createPersonalExpenseSchema,
   personalExpenseIdSchema,
@@ -49,19 +50,37 @@ export async function createPersonalExpenseAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  let expenseId = '';
   try {
     const parsed = createPersonalExpenseSchema.safeParse({ expense: readExpenseForm(formData) });
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? '入力内容を確認してください。' };
     }
     const userId = await requireOwnerId();
-    await createPersonalExpense({ userId, input: parsed.data.expense });
+    expenseId = await createPersonalExpense({ userId, input: parsed.data.expense });
   } catch (error) {
     return toFormState(error, { action: 'personal.create' });
   }
 
   revalidateMyPages();
-  redirect('/me?done=me-saved');
+  redirect(`/me?done=me-saved&id=${expenseId}`);
+}
+
+/** 「記録しました」の「取り消す」 */
+export async function undoCreatePersonalExpenseAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const parsed = personalExpenseIdSchema.safeParse({ expenseId: field(formData, 'id') });
+    if (!parsed.success) return { error: '入力内容を確認してください。' };
+    const userId = await requireOwnerId();
+    await undoCreatePersonalExpense({ userId, expenseId: parsed.data.expenseId });
+  } catch (error) {
+    return toFormState(error, { action: 'personal.undo_create' });
+  }
+  revalidateMyPages();
+  return { success: '取り消しました' };
 }
 
 export async function updatePersonalExpenseAction(

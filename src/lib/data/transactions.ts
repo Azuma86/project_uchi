@@ -305,7 +305,7 @@ export async function deleteTransaction(params: {
   if (receipt) await deleteReceiptSafely(params.familyId, receipt);
 }
 
-async function deleteReceiptSafely(familyId: string, storagePath: string): Promise<void> {
+export async function deleteReceiptSafely(familyId: string, storagePath: string): Promise<void> {
   try {
     await deleteObject({ storagePath, familyId });
   } catch (error) {

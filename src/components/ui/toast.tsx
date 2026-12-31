@@ -1,9 +1,32 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/cn';
-import { CheckIcon } from '@/components/ui/icons';
+import { Spinner } from '@/components/ui/button';
+import { AlertIcon, CheckIcon } from '@/components/ui/icons';
+
+const ACTION_CLASS =
+  'flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-sm font-bold text-brand-on-dark hover:bg-white/10';
+
+/** お知らせの中のリンク (「続けて記録」など) */
+export function ToastLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className={ACTION_CLASS}>
+      {children}
+    </Link>
+  );
+}
+
+/** お知らせの中の送信ボタン (「取り消す」)。親の <form> を送る */
+export function ToastButton({ pending, children }: { pending: boolean; children: ReactNode }) {
+  return (
+    <button type="submit" disabled={pending} aria-busy={pending || undefined} className={ACTION_CLASS}>
+      {pending ? <Spinner /> : null}
+      {children}
+    </button>
+  );
+}
 
 /**
  * 保存したあとに画面下に数秒だけ出すお知らせ。
@@ -14,27 +37,34 @@ import { CheckIcon } from '@/components/ui/icons';
  */
 export function Toast({
   message,
-  queryKey,
-  actionHref,
-  actionLabel,
+  queryKeys,
+  tone = 'success',
+  durationMs,
+  children,
 }: {
   message: string;
   /** URL から消すクエリの名前 */
-  queryKey: string;
-  actionHref?: string;
-  actionLabel?: string;
+  queryKeys: readonly string[];
+  tone?: 'success' | 'error';
+  /** 出しておく時間。null なら消さない (処理の結果を待っている間) */
+  durationMs: number | null;
+  /** 右側に置く操作 (ToastLink / ToastButton) */
+  children?: ReactNode;
 }) {
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.has(queryKey)) {
-      url.searchParams.delete(queryKey);
-      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-    }
-    const timer = window.setTimeout(() => setVisible(false), 4500);
+    if (!queryKeys.some((key) => url.searchParams.has(key))) return;
+    for (const key of queryKeys) url.searchParams.delete(key);
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [queryKeys]);
+
+  useEffect(() => {
+    if (durationMs === null) return;
+    const timer = window.setTimeout(() => setVisible(false), durationMs);
     return () => window.clearTimeout(timer);
-  }, [queryKey]);
+  }, [durationMs]);
 
   return (
     <div
@@ -50,24 +80,24 @@ export function Toast({
       <div
         aria-hidden={!visible}
         className={cn(
-          'animate-in flex w-full max-w-sm items-center gap-3 rounded-2xl bg-ink py-2 pl-4 pr-2 text-[15px] text-white shadow-raised',
+          'animate-in flex min-h-[60px] w-full max-w-sm items-center gap-1 rounded-2xl bg-ink py-2 pl-4 pr-2 text-[15px] text-white shadow-raised',
           visible && 'pointer-events-auto',
         )}
       >
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft text-accent">
-          <CheckIcon size={16} strokeWidth={2.4} />
+        <span
+          className={cn(
+            'mr-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
+            tone === 'error' ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-accent',
+          )}
+        >
+          {tone === 'error' ? (
+            <AlertIcon size={16} strokeWidth={2.4} />
+          ) : (
+            <CheckIcon size={16} strokeWidth={2.4} />
+          )}
         </span>
-        <span className="flex-1 font-semibold">{message}</span>
-        {actionHref && actionLabel ? (
-          <Link
-            href={actionHref}
-            className="flex min-h-[40px] items-center rounded-xl px-3 text-sm font-bold text-brand-on-dark hover:bg-white/10"
-          >
-            {actionLabel}
-          </Link>
-        ) : (
-          <span className="h-10" />
-        )}
+        <span className="min-w-0 flex-1 pr-1 font-semibold leading-snug">{message}</span>
+        {children}
       </div>
     </div>
   );
