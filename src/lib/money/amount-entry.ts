@@ -18,7 +18,7 @@ export type AmountKey = (typeof AMOUNT_KEYS)[number];
 export const EMPTY_AMOUNT: AmountEntry = [''];
 
 /** 式に出す数の個数。これより前は「…」にまとめる (狭い画面で新しい方が切れないように) */
-const MAX_VISIBLE_TERMS = 4;
+const MAX_VISIBLE_TERMS = 3;
 
 export function amountEntryFrom(amount: number | null): AmountEntry {
   return amount ? [String(amount)] : EMPTY_AMOUNT;

@@ -60,6 +60,6 @@ describe('テンキーの入力', () => {
   });
 
   it('たくさん足したときは、新しい方の数だけを式に出す', () => {
-    expect(formatAmountExpression(press('1 + 2 + 3 + 4 + 5'))).toBe('… + 2 + 3 + 4 + 5');
+    expect(formatAmountExpression(press('1 + 2 + 3 + 4 + 5'))).toBe('… + 3 + 4 + 5');
   });
 });
