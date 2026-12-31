@@ -57,7 +57,9 @@ export function Toast({
   children?: ReactNode;
 }) {
   const [visible, setVisible] = useState(true);
-  const [held, setHeld] = useState(false);
+  // 押したボタンが消えると blur が届かないので、「どの文のときに操作していたか」で持つ
+  const [heldMessage, setHeldMessage] = useState<string | null>(null);
+  const held = heldMessage === message;
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -86,10 +88,10 @@ export function Toast({
       {/* 消えるときもふわっと消えるよう、要素は残して透明にする */}
       <div
         aria-hidden={!visible}
-        onFocus={() => setHeld(true)}
-        onBlur={() => setHeld(false)}
-        onPointerEnter={(event) => event.pointerType === 'mouse' && setHeld(true)}
-        onPointerLeave={() => setHeld(false)}
+        onFocus={() => setHeldMessage(message)}
+        onBlur={() => setHeldMessage(null)}
+        onPointerEnter={(event) => event.pointerType === 'mouse' && setHeldMessage(message)}
+        onPointerLeave={() => setHeldMessage(null)}
         className={cn(
           'animate-in flex min-h-[60px] w-full max-w-sm items-center gap-2 rounded-2xl bg-ink py-2 pl-3 pr-1 text-[15px] text-white shadow-raised',
           visible && 'pointer-events-auto',

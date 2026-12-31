@@ -73,7 +73,10 @@ export function FlashToast() {
     }
   }
 
-  if (!flash || flash.pathname !== pathname) return null;
+  // 隠すだけだと、元の画面に戻ったときに同じお知らせがもう一度出る
+  if (flash && flash.pathname !== pathname) setFlash(null);
+
+  if (!flash) return null;
   const { message, undo, next } = MESSAGES[flash.kind]!;
   if (undo && flash.id) {
     return (
@@ -110,16 +113,17 @@ function UndoableToast({
       message={result ?? message}
       tone={state.error ? 'error' : 'success'}
       // 取り消している間は、結果が出るまで消さない
-      durationMs={pending ? null : result ? READ_MS : UNDO_MS}
+      durationMs={pending ? null : state.success ? READ_MS : UNDO_MS}
     >
-      {result ? null : (
+      {/* 失敗したときは、もう一度押せるように残す */}
+      {state.success ? null : (
         <>
           <form action={action}>
             <input type="hidden" name="familyId" value={familyId} />
             <input type="hidden" name="id" value={id} />
             <ToastButton pending={pending}>取り消す</ToastButton>
           </form>
-          {next && !pending ? <ToastLink href={next.href}>{next.label}</ToastLink> : null}
+          {next && !pending && !result ? <ToastLink href={next.href}>{next.label}</ToastLink> : null}
         </>
       )}
     </Toast>
