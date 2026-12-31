@@ -7,6 +7,7 @@ import {
   initialLastPostedMonth,
   lastPostedMonthAfterEdit,
   pendingMonths,
+  unresolvedMonthBeforeEdit,
   upcomingPayments,
 } from '@/lib/money/recurring';
 import { addDaysToDayKey, daysInMonthKey } from '@/lib/datetime';
@@ -313,21 +314,37 @@ describe('固定費の引き落とし日', () => {
     expect(pendingMonths(tax, '2026-08-01')).toEqual(['2026-05']);
   });
 
-  it('再開・頻度の変更のあとは、先月までさかのぼらない', () => {
+  it('再開・頻度の変更のあとは、過ぎた引き落とし日の分までさかのぼらない', () => {
+    // 27 日払いを止めていて、12/28 に再開 → 止めていた間の 12/27 の分も作らない
     const paused = item({ active: false, lastPostedMonth: '2026-08' });
-    expect(lastPostedMonthAfterEdit(paused, { ...paused, active: true }, '2026-12-28')).toBe('2026-11');
+    const resumed = { ...paused, active: true };
+    expect(lastPostedMonthAfterEdit(paused, resumed, '2026-12-28')).toBe('2026-12');
+    // 引き落とし日の前に再開したら、今月分から記録する
+    expect(lastPostedMonthAfterEdit(paused, resumed, '2026-12-20')).toBe('2026-11');
 
     const yearly = item({ frequency: 'yearly', month: 3, lastPostedMonth: '2026-03' });
-    expect(
-      lastPostedMonthAfterEdit(yearly, { active: true, frequency: 'monthly', month: null }, '2026-12-28'),
-    ).toBe('2026-11');
+    const monthly = item({ frequency: 'monthly', month: null });
+    expect(lastPostedMonthAfterEdit(yearly, monthly, '2026-12-28')).toBe('2026-12');
+    expect(lastPostedMonthAfterEdit(yearly, monthly, '2026-12-20')).toBe('2026-11');
+  });
+
+  it('先月以前の金額が入力待ちのまま、固定の金額にしたり止めたりできない', () => {
+    const power = item({ amount: null, dayOfMonth: 5, lastPostedMonth: '2026-10' });
+    const fixed = { ...power, amount: 8000 };
+    expect(unresolvedMonthBeforeEdit(power, fixed, '2027-01-10')).toBe('2026-11');
+    expect(unresolvedMonthBeforeEdit(power, { ...power, active: false }, '2027-01-10')).toBe('2026-11');
+    // 今月分だけなら、新しい金額で記録してよい
+    const upToDate = { ...power, lastPostedMonth: '2026-12' };
+    expect(unresolvedMonthBeforeEdit(upToDate, fixed, '2027-01-10')).toBeNull();
+    // 名前や日付だけの変更、金額が決まっているものは止めない
+    expect(unresolvedMonthBeforeEdit(power, { ...power, dayOfMonth: 7 }, '2027-01-10')).toBeNull();
+    expect(unresolvedMonthBeforeEdit(fixed, { ...fixed, active: false }, '2027-01-10')).toBeNull();
   });
 
   it('編集しても、記録済みの月は戻らず、日付や金額だけの変更では変わらない', () => {
     const rent = item({ lastPostedMonth: '2026-12' });
-    expect(
-      lastPostedMonthAfterEdit(rent, { active: true, frequency: 'yearly', month: 12 }, '2026-12-28'),
-    ).toBe('2026-12');
+    const yearly = item({ frequency: 'yearly', month: 12 });
+    expect(lastPostedMonthAfterEdit(rent, yearly, '2026-12-10')).toBe('2026-12');
     const missed = item({ lastPostedMonth: '2026-09' });
     expect(lastPostedMonthAfterEdit(missed, missed, '2026-12-28')).toBe('2026-09');
   });

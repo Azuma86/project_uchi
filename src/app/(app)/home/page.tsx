@@ -232,15 +232,20 @@ export default async function HomePage() {
                         month={month}
                         isThisMonth={month === monthKey}
                       />
-                      {/* 行のどこを押しても入力画面が開くよう、リンクの押せる範囲を行全体に広げる */}
-                      <ButtonLink
+                      {/*
+                        行のどこを押しても入力画面が開くよう、リンクの押せる範囲を行全体に広げる。
+                        押したときに縮む pressable (ButtonLink) は使わない
+                        (transform が付いた瞬間に ::after の基準がボタン自身になり、押せる範囲が縮む)
+                      */}
+                      <Link
                         href={`/add?recurring=${item.id}&month=${month}`}
-                        variant="soft"
-                        size="sm"
                         className="after:absolute after:inset-0 after:content-['']"
                       >
-                        入力する
-                      </ButtonLink>
+                        <span className="flex items-center gap-0.5 rounded-full bg-brand-soft px-3 py-1.5 text-sm font-bold text-brand-dark">
+                          入力する
+                          <ChevronRightIcon size={14} />
+                        </span>
+                      </Link>
                     </li>
                   ))}
                 </ul>

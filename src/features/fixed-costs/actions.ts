@@ -7,6 +7,7 @@ import { getHousehold } from '@/lib/data/household';
 import {
   createRecurring,
   deleteRecurring,
+  postDueRecurring,
   skipRecurringMonth,
   updateRecurring,
 } from '@/lib/data/recurring';
@@ -93,13 +94,21 @@ export async function updateRecurringAction(
 
     const session = await requireFamilyAccess(parsed.data.familyId);
     const household = await getHousehold(session.familyId);
+    const todayKey = todayJstDayKey();
+    // 引き落とし日を過ぎた分を、変える前の内容で記録しておく (この画面はホームを通らずに開ける)
+    await postDueRecurring({
+      familyId: session.familyId,
+      userId: session.userId,
+      todayKey,
+      context: household,
+    });
     await updateRecurring({
       familyId: session.familyId,
       recurringId: parsed.data.recurringId,
       input: parsed.data.recurring,
       active: parsed.data.active,
       memberIds: household.memberIds,
-      todayKey: todayJstDayKey(),
+      todayKey,
     });
   } catch (error) {
     return toFormState(error, { action: 'recurring.update' });
@@ -157,6 +166,13 @@ export async function deleteRecurringAction(
     if (!parsed.success) return { error: '入力内容を確認してください。' };
 
     const session = await requireFamilyAccess(parsed.data.familyId);
+    // 消す前に、引き落とし日を過ぎた分を記録しておく
+    await postDueRecurring({
+      familyId: session.familyId,
+      userId: session.userId,
+      todayKey: todayJstDayKey(),
+      context: await getHousehold(session.familyId),
+    });
     await deleteRecurring({ familyId: session.familyId, recurringId: parsed.data.recurringId });
   } catch (error) {
     return toFormState(error, { action: 'recurring.delete' });

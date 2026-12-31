@@ -9,11 +9,13 @@ import { getDb } from '@/lib/firebase/admin';
 import { recurringCol, recurringDoc, transactionDoc } from '@/lib/data/paths';
 import { bool, num, numOrNull, str, strOrNull, tsToIso } from '@/lib/firebase/converters';
 import { conflict, invalidInput, notFound } from '@/lib/errors';
+import { shortMonthLabel } from '@/lib/datetime';
 import {
   dueDayKey,
   initialLastPostedMonth,
   lastPostedMonthAfterEdit,
   pendingMonths,
+  unresolvedMonthBeforeEdit,
 } from '@/lib/money/recurring';
 import {
   buildTransactionFields,
@@ -159,14 +161,16 @@ export async function updateRecurring(params: {
     const snap = await tx.get(ref);
     if (!snap.exists) throw notFound('固定費が見つかりません。');
     const current = toRecurring(snap.id, params.familyId, snap.data() ?? {});
+    const next = { ...fields, active: params.active };
+    const unresolved = unresolvedMonthBeforeEdit(current, next, params.todayKey);
+    if (unresolved) {
+      throw conflict(
+        `${shortMonthLabel(unresolved)}分の金額がまだ入っていません。先にホームで金額を入れるか「なし」にしてください。`,
+      );
+    }
     tx.update(ref, {
-      ...fields,
-      active: params.active,
-      lastPostedMonth: lastPostedMonthAfterEdit(
-        current,
-        { ...fields, active: params.active },
-        params.todayKey,
-      ),
+      ...next,
+      lastPostedMonth: lastPostedMonthAfterEdit(current, next, params.todayKey),
       updatedAt: FieldValue.serverTimestamp(),
     });
   });

@@ -115,22 +115,52 @@ export function initialLastPostedMonth(
   return alreadyDue && !postThisMonth ? thisMonth : shiftMonthKey(thisMonth, -1);
 }
 
+type Editable = Pick<RecurringItem, 'active' | 'amount'> & Schedule;
+
+/** 編集で、記録する月の数え方が変わるか */
+function editKind(current: Editable, next: Editable) {
+  return {
+    resumed: !current.active && next.active,
+    stopped: current.active && !next.active,
+    rescheduled: current.frequency !== next.frequency || current.month !== next.month,
+    amountFixed: current.amount === null && next.amount !== null,
+  };
+}
+
 /**
  * 固定費を編集したあとの lastPostedMonth。
  *
  * 止めていた間の分や、頻度・月を変える前の分までさかのぼって記録しないように、
- * 再開したときと頻度・月を変えたときは、先月までを記録済みとして扱う。
+ * 再開したときと頻度・月を変えたときは、いま登録し直したのと同じに扱う
+ * (今月の引き落とし日を過ぎていたら来月から、まだなら今月から)。
  */
 export function lastPostedMonthAfterEdit(
-  current: Pick<RecurringItem, 'active' | 'lastPostedMonth' | 'frequency' | 'month'>,
-  next: Pick<RecurringItem, 'active' | 'frequency' | 'month'>,
+  current: Pick<RecurringItem, 'lastPostedMonth'> & Editable,
+  next: Editable,
   todayKey: string,
 ): string | null {
-  const resumed = !current.active && next.active;
-  const rescheduled = current.frequency !== next.frequency || current.month !== next.month;
+  const { resumed, rescheduled } = editKind(current, next);
   if (!resumed && !rescheduled) return current.lastPostedMonth;
-  const previousMonth = shiftMonthKey(monthKeyOfDayKey(todayKey), -1);
-  return current.lastPostedMonth && current.lastPostedMonth > previousMonth
+  const restarted = initialLastPostedMonth(next, todayKey, false);
+  return current.lastPostedMonth && current.lastPostedMonth > restarted
     ? current.lastPostedMonth
-    : previousMonth;
+    : restarted;
+}
+
+/**
+ * 金額が入力待ちのまま残っている先月以前の月のうち、この編集で行き場がなくなる最初の月。
+ *
+ * 金額を固定にすると過去の月まで新しい金額で記録され、止めたり頻度を変えたりすると
+ * 入力の依頼が黙って消える。どちらも避けるため、先に入力か「なし」をしてもらう。
+ */
+export function unresolvedMonthBeforeEdit(
+  current: Pick<RecurringItem, 'lastPostedMonth' | 'createdAt'> & Editable,
+  next: Editable,
+  todayKey: string,
+): string | null {
+  if (current.amount !== null) return null;
+  const { stopped, rescheduled, amountFixed } = editKind(current, next);
+  if (!stopped && !rescheduled && !amountFixed) return null;
+  const oldest = pendingMonths(current, todayKey)[0];
+  return oldest && oldest < monthKeyOfDayKey(todayKey) ? oldest : null;
 }

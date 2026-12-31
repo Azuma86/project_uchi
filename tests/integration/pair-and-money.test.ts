@@ -524,9 +524,10 @@ describe('固定費の自動記録', () => {
     };
     await updateRecurring({ ...base, active: false, todayKey: '2026-12-10' });
     expect(await postDueRecurring({ familyId, userId: ME, todayKey: '2027-03-01', context })).toBe(0);
-    await updateRecurring({ ...base, active: true, todayKey: '2027-03-01' });
-    expect(await postDueRecurring({ familyId, userId: ME, todayKey: '2027-03-01', context })).toBe(0);
-    expect(await postDueRecurring({ familyId, userId: ME, todayKey: '2027-03-27', context })).toBe(1);
+    // 3/27 の引き落とし日を過ぎてから再開 → 3 月分も作らず、4 月から
+    await updateRecurring({ ...base, active: true, todayKey: '2027-03-28' });
+    expect(await postDueRecurring({ familyId, userId: ME, todayKey: '2027-03-28', context })).toBe(0);
+    expect(await postDueRecurring({ familyId, userId: ME, todayKey: '2027-04-27', context })).toBe(1);
   });
 
   it('金額が毎回変わるものは、抜けた月を古い順に入力する。日付が翌月でも月は飛ばない', async () => {
@@ -540,6 +541,21 @@ describe('固定費の自動記録', () => {
     expect(await record(ME, '2026-11', '2027-01-06')).toBe(`rec_${recurringId}_2026-11`);
     expect(await pending('2027-01-06')).toEqual(['2026-12', '2027-01']);
     expect(await listMonthTransactions({ familyId, yearMonth: '2027-01' })).toHaveLength(1);
+  });
+
+  it('先月以前の金額が入力待ちのまま固定の金額にすると断り、入力の依頼を残す', async () => {
+    const { familyId, recurringId, pending } = await setupPower();
+    await expect(
+      updateRecurring({
+        familyId,
+        recurringId,
+        input: { ...POWER, amount: 8000 },
+        active: true,
+        memberIds: [ME, PARTNER],
+        todayKey: '2026-12-10',
+      }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+    expect(await pending('2026-12-10')).toEqual(['2026-11', '2026-12']);
   });
 
   it('ふたりが同時に同じ月の金額を入れても、1 件しか記録しない', async () => {
