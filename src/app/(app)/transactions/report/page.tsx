@@ -11,7 +11,14 @@ import {
   monthlyTrend,
   type CategoryComparison,
 } from '@/lib/money/report';
-import { currentJstMonthKey, formatJstMonth, isValidMonthKey, shiftMonthKey, todayJstDayKey } from '@/lib/datetime';
+import {
+  currentJstMonthKey,
+  formatJstMonth,
+  isValidMonthKey,
+  shiftMonthKey,
+  shortMonthLabel,
+  todayJstDayKey,
+} from '@/lib/datetime';
 import { formatNumber, formatYen } from '@/lib/format';
 import { CATEGORY_LABEL } from '@/lib/types';
 import { AppHeader } from '@/components/nav/app-header';
@@ -292,11 +299,6 @@ function CategoryRow({ row, previousLabel }: { row: CategoryComparison; previous
       </div>
     </li>
   );
-}
-
-/** "2026-11" → "11月" */
-function shortMonthLabel(monthKey: string): string {
-  return `${Number(monthKey.slice(5, 7))}月`;
 }
 
 /** 差額の表示。色ではなく記号で増減を伝える (赤や緑は別の意味に使っているため) */

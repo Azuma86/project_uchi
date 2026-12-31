@@ -27,8 +27,12 @@ import {
   getRecurring,
   listRecurring,
   postDueRecurring,
+  recordRecurringMonth,
+  updateRecurring,
 } from '@/lib/data/recurring';
+import { pendingMonths } from '@/lib/money/recurring';
 import { listSettlements, settleOpenTransactions, undoSettlement } from '@/lib/data/settlements';
+import { jstDayKey } from '@/lib/datetime';
 import { AppError } from '@/lib/errors';
 import { DEFAULT_VISIBLE_CATEGORY_IDS, type CategoryRules } from '@/lib/types';
 
@@ -346,6 +350,17 @@ describe('精算', () => {
 });
 
 describe('固定費の自動記録', () => {
+  /** 金額が毎回変わる固定費 (毎月 5 日) */
+  const POWER = {
+    name: '電気代',
+    categoryId: 'utilities' as const,
+    paidBy: ME,
+    amount: null,
+    frequency: 'monthly' as const,
+    dayOfMonth: 5,
+    month: null,
+  };
+
   async function setupRent() {
     const pair = await setupPair();
     // 毎月 27 日、パートナーの口座から家賃 (家賃の担当は自分 → パートナーの立替になる)
@@ -392,6 +407,17 @@ describe('固定費の自動記録', () => {
     expect((await getRecurring({ familyId, recurringId }))?.lastPostedMonth).toBe('2026-12');
   });
 
+  it('引き落とし日のあと誰も開かないまま月が変わっても、抜けた月の分を記録する', async () => {
+    const { familyId, context, recurringId } = await setupRent();
+    // 12/27 の引き落としのあと、最初に開いたのが 1/2
+    expect(await postDueRecurring({ familyId, userId: ME, todayKey: '2027-01-02', context })).toBe(1);
+    const december = await listMonthTransactions({ familyId, yearMonth: '2026-12' });
+    expect(december.map((tx) => [tx.id, tx.amount])).toEqual([[`rec_${recurringId}_2026-12`, 120000]]);
+    expect(jstDayKey(december[0]!.date)).toBe('2026-12-27');
+    // 1 月分はまだ引き落とし日の前
+    expect(await listMonthTransactions({ familyId, yearMonth: '2027-01' })).toEqual([]);
+  });
+
   it('自動で記録された支出を消しても、同じ月に作り直さない', async () => {
     const { familyId, context, recurringId } = await setupRent();
     await postDueRecurring({ familyId, userId: ME, todayKey: '2026-12-27', context });
@@ -422,14 +448,107 @@ describe('固定費の自動記録', () => {
 
     expect(await postDueRecurring({ familyId, userId: ME, todayKey: '2026-12-06', context })).toBe(0);
 
-    await createTransaction({
+    await recordRecurringMonth({
       familyId,
       userId: ME,
+      recurringId,
+      month: '2026-12',
+      todayKey: '2026-12-06',
       input: input({ categoryId: 'utilities', amount: 8421, date: '2026-12-05', memo: '電気代' }),
       context,
-      recurringId,
     });
     expect((await getRecurring({ familyId, recurringId }))?.lastPostedMonth).toBe('2026-12');
+  });
+
+  async function setupPower() {
+    const pair = await setupPair();
+    const recurringId = await createRecurring({
+      familyId: pair.familyId,
+      userId: ME,
+      input: { ...POWER },
+      memberIds: [ME, PARTNER],
+      todayKey: '2026-11-01',
+      postThisMonth: false,
+    });
+    const record = (userId: string, month: string, todayKey: string, date = todayKey) =>
+      recordRecurringMonth({
+        familyId: pair.familyId,
+        userId,
+        recurringId,
+        month,
+        todayKey,
+        input: input({ categoryId: 'utilities', amount: 8421, date, memo: '電気代' }),
+        context: pair.context,
+      });
+    const pending = async (todayKey: string) =>
+      pendingMonths((await getRecurring({ familyId: pair.familyId, recurringId }))!, todayKey);
+    return { ...pair, recurringId, record, pending };
+  }
+
+  it('何か月も開かなくても、抜けた月を 1 件ずつ記録し、もう一度開いても増えない', async () => {
+    const { familyId, context, recurringId } = await setupRent();
+    // ふたりが同時に開く
+    const counts = await Promise.all([
+      postDueRecurring({ familyId, userId: ME, todayKey: '2027-02-28', context }),
+      postDueRecurring({ familyId, userId: PARTNER, todayKey: '2027-02-28', context }),
+    ]);
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(3);
+    const list = await listTransactionsForMonths({
+      familyId,
+      yearMonths: ['2026-12', '2027-01', '2027-02'],
+    });
+    expect(list.map((tx) => tx.id)).toEqual([
+      `rec_${recurringId}_2027-02`,
+      `rec_${recurringId}_2027-01`,
+      `rec_${recurringId}_2026-12`,
+    ]);
+    expect(await postDueRecurring({ familyId, userId: ME, todayKey: '2027-02-28', context })).toBe(0);
+  });
+
+  it('止めていた間の分は、再開してもさかのぼって記録しない', async () => {
+    const { familyId, context, recurringId } = await setupRent();
+    const base = {
+      familyId,
+      recurringId,
+      input: {
+        name: '家賃',
+        categoryId: 'rent' as const,
+        paidBy: PARTNER,
+        amount: 120000,
+        frequency: 'monthly' as const,
+        dayOfMonth: 27,
+        month: null,
+      },
+      memberIds: [ME, PARTNER],
+    };
+    await updateRecurring({ ...base, active: false, todayKey: '2026-12-10' });
+    expect(await postDueRecurring({ familyId, userId: ME, todayKey: '2027-03-01', context })).toBe(0);
+    await updateRecurring({ ...base, active: true, todayKey: '2027-03-01' });
+    expect(await postDueRecurring({ familyId, userId: ME, todayKey: '2027-03-01', context })).toBe(0);
+    expect(await postDueRecurring({ familyId, userId: ME, todayKey: '2027-03-27', context })).toBe(1);
+  });
+
+  it('金額が毎回変わるものは、抜けた月を古い順に入力する。日付が翌月でも月は飛ばない', async () => {
+    const { familyId, recurringId, record, pending } = await setupPower();
+    expect(await pending('2027-01-06')).toEqual(['2026-11', '2026-12', '2027-01']);
+
+    // 新しい月から先には入れられない (古い月が飛んでしまうため)
+    await expect(record(ME, '2027-01', '2027-01-06')).rejects.toMatchObject({ code: 'conflict' });
+
+    // 11 月分を 1/6 の日付で入れても、12 月分と 1 月分は残る
+    expect(await record(ME, '2026-11', '2027-01-06')).toBe(`rec_${recurringId}_2026-11`);
+    expect(await pending('2027-01-06')).toEqual(['2026-12', '2027-01']);
+    expect(await listMonthTransactions({ familyId, yearMonth: '2027-01' })).toHaveLength(1);
+  });
+
+  it('ふたりが同時に同じ月の金額を入れても、1 件しか記録しない', async () => {
+    const { familyId, record } = await setupPower();
+    const results = await Promise.allSettled([
+      record(ME, '2026-11', '2026-11-06'),
+      record(PARTNER, '2026-11', '2026-11-06'),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await listMonthTransactions({ familyId, yearMonth: '2026-11' })).toHaveLength(1);
   });
 
   it('引き落とし日を過ぎてから登録した場合、「今月分も記録する」を選んだときだけ記録する', async () => {

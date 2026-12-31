@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { requireSession } from '@/lib/auth/session';
 import { getHousehold } from '@/lib/data/household';
 import { getRecurring } from '@/lib/data/recurring';
-import { todayJstDayKey } from '@/lib/datetime';
+import { shortMonthLabel, todayJstDayKey } from '@/lib/datetime';
 import { toMemberViews } from '@/lib/members';
-import { dueDayKey } from '@/lib/money/recurring';
+import { dueDayKey, pendingMonths } from '@/lib/money/recurring';
 import { idSchema } from '@/lib/validation/schemas';
 import { AppHeader } from '@/components/nav/app-header';
 import { PageMain } from '@/components/ui/card';
@@ -15,14 +16,14 @@ export const dynamic = 'force-dynamic';
 
 /**
  * 支出の記録画面。
- * ?recurring={固定費ID} で開くと、その固定費の内容 (カテゴリ・支払う人・名前) を入れた状態で始まる
- * (ホームの「金額の入力をお願いします」から来たとき)。
+ * ?recurring={固定費ID}&month={年月} で開くと、その固定費の内容 (カテゴリ・支払う人・名前) を
+ * 入れた状態で始まる (ホームの「金額の入力をお願いします」から来たとき)。
  * ?scope=me で開くと「自分だけ」を選んだ状態で始まる (自分の記録の画面から来たとき)。
  */
 export default async function AddPage({
   searchParams,
 }: {
-  searchParams: Promise<{ recurring?: string; scope?: string }>;
+  searchParams: Promise<{ recurring?: string; month?: string; scope?: string }>;
 }) {
   const session = await requireSession();
   const params = await searchParams;
@@ -34,17 +35,23 @@ export default async function AddPage({
     recurringId ? getRecurring({ familyId: session.familyId, recurringId }) : Promise.resolve(null),
   ]);
 
+  // 記録するのは、未記録のいちばん古い月。ホームを開いたあとに相手が入力していて
+  // その月がもう無ければ、違う月の分として入力させないようにホームへ戻す
+  const recurringMonth = recurring ? pendingMonths(recurring, todayKey)[0] : undefined;
+  if (recurring && (!recurringMonth || (params.month && params.month !== recurringMonth))) {
+    redirect('/home?done=recurring-already');
+  }
+
   const members = toMemberViews(household.members, session.userId);
   const recurringPayer =
     recurring && household.memberIds.includes(recurring.paidBy) ? recurring.paidBy : session.userId;
 
-  const initial: QuickEntryInitial = recurring
+  const initial: QuickEntryInitial = recurring && recurringMonth
     ? {
         amount: recurring.amount,
         categoryId: recurring.categoryId,
         paidBy: recurringPayer,
-        // 引き落とし日が今月にあればその日、なければ今日
-        date: dueDayKey(recurring, todayKey.slice(0, 7)) ?? todayKey,
+        date: dueDayKey(recurring, recurringMonth) ?? todayKey,
         memo: recurring.name,
         burdenMode: 'rule',
         receiptStoragePath: null,
@@ -65,7 +72,11 @@ export default async function AddPage({
     <>
       <AppHeader
         session={session}
-        title={recurring ? `${recurring.name}を記録` : '支出を記録'}
+        title={
+          recurring && recurringMonth
+            ? `${recurring.name}（${shortMonthLabel(recurringMonth)}分）`
+            : '支出を記録'
+        }
         closeHref="/home"
         size="narrow"
       />
@@ -77,7 +88,7 @@ export default async function AddPage({
           visibleCategoryIds={household.visibleCategoryIds}
           todayKey={todayKey}
           initial={initial}
-          recurringId={recurring?.id ?? null}
+          recurring={recurring && recurringMonth ? { id: recurring.id, month: recurringMonth } : null}
           initialScope={params.scope === 'me' ? 'me' : 'pair'}
         />
       </PageMain>

@@ -4,7 +4,11 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireFamilyAccess } from '@/lib/auth/session';
 import { getHousehold } from '@/lib/data/household';
-import { createRecurring, deleteRecurring, updateRecurring } from '@/lib/data/recurring';
+import {
+  createRecurring,
+  deleteRecurring,
+  updateRecurring,
+} from '@/lib/data/recurring';
 import {
   createRecurringSchema,
   recurringIdSchema,
@@ -92,6 +96,7 @@ export async function updateRecurringAction(
       input: parsed.data.recurring,
       active: parsed.data.active,
       memberIds: household.memberIds,
+      todayKey: todayJstDayKey(),
     });
   } catch (error) {
     return toFormState(error, { action: 'recurring.update' });

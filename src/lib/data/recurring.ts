@@ -1,12 +1,25 @@
 import 'server-only';
-import { FieldValue, type DocumentData } from 'firebase-admin/firestore';
+import {
+  FieldValue,
+  type DocumentData,
+  type DocumentReference,
+  type Transaction,
+} from 'firebase-admin/firestore';
 import { getDb } from '@/lib/firebase/admin';
 import { recurringCol, recurringDoc, transactionDoc } from '@/lib/data/paths';
 import { bool, num, numOrNull, str, strOrNull, tsToIso } from '@/lib/firebase/converters';
-import { invalidInput, notFound } from '@/lib/errors';
-import { monthKeyOfDayKey } from '@/lib/datetime';
-import { dueDayKey, initialLastPostedMonth, isDueToday } from '@/lib/money/recurring';
-import { buildTransactionFields, type ShareContext } from '@/lib/data/transactions';
+import { conflict, invalidInput, notFound } from '@/lib/errors';
+import {
+  dueDayKey,
+  initialLastPostedMonth,
+  lastPostedMonthAfterEdit,
+  pendingMonths,
+} from '@/lib/money/recurring';
+import {
+  buildTransactionFields,
+  type ShareContext,
+  type TransactionInput,
+} from '@/lib/data/transactions';
 import { logger } from '@/lib/logging/logger';
 import {
   CATEGORY_IDS,
@@ -24,6 +37,7 @@ import {
  *
  * 自動記録のタイミング:
  *   いまは「ホームや履歴を開いたとき」に、その時点で記録すべき分を作る。
+ *   しばらく開かないまま月が変わっても、抜けた月の分をさかのぼって記録する (pendingMonths)。
  *   Cloud Run は min-instances = 0 で動いており、定期実行の仕組みを足さずに済むため。
  *   通知 (「今月の電気代はいくら?」) と合わせて、Cloud Scheduler からの定期実行に
  *   移すのがフェーズ 2 の予定 (docs/couple-money-design.md)。
@@ -135,14 +149,26 @@ export async function updateRecurring(params: {
   input: RecurringInput;
   active: boolean;
   memberIds: string[];
+  todayKey: string;
 }): Promise<void> {
+  const db = getDb();
   const ref = recurringDoc(params.familyId, params.recurringId);
-  const snap = await ref.get();
-  if (!snap.exists) throw notFound('固定費が見つかりません。');
-  await ref.update({
-    ...inputToFields(params.input, params.memberIds),
-    active: params.active,
-    updatedAt: FieldValue.serverTimestamp(),
+  const fields = inputToFields(params.input, params.memberIds);
+  // 読んでから書くまでの間に自動記録が lastPostedMonth を進めても、古い値で戻さないよう transaction にする
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw notFound('固定費が見つかりません。');
+    const current = toRecurring(snap.id, params.familyId, snap.data() ?? {});
+    tx.update(ref, {
+      ...fields,
+      active: params.active,
+      lastPostedMonth: lastPostedMonthAfterEdit(
+        current,
+        { ...fields, active: params.active },
+        params.todayKey,
+      ),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
   });
 }
 
@@ -157,8 +183,14 @@ export async function deleteRecurring(params: {
   await ref.delete();
 }
 
+/** 自動・手入力のどちらで記録しても同じ ID になるので、1 か月分は 1 件しか作れない */
+export function recurringTransactionId(recurringId: string, monthKey: string): string {
+  return `rec_${recurringId}_${monthKey}`;
+}
+
 /**
  * 金額の決まっている固定費のうち、引き落とし日を過ぎて未記録のものを記録する。
+ * しばらく開いていなかったときは、抜けた月の分もまとめて記録する。
  *
  * 二重登録を防ぐ仕組み:
  *   1. 固定費ごとに transaction を張り、その中で lastPostedMonth を読み直す
@@ -177,53 +209,59 @@ export async function postDueRecurring(params: {
 }): Promise<number> {
   const db = getDb();
   const items = params.items ?? (await listRecurring(params.familyId));
-  const monthKey = monthKeyOfDayKey(params.todayKey);
-  const targets = items.filter(
-    (item) =>
-      item.amount !== null &&
-      isDueToday(item, params.todayKey) &&
-      // 支払う人がペアから抜けていたら自動では記録しない (固定費の画面で直してもらう)
-      params.context.memberIds.includes(item.paidBy),
-  );
+  // 支払う人がペアから抜けていたら自動では記録しない (ホームで入力を促す)
+  const isPostable = (item: RecurringItem) =>
+    item.amount !== null &&
+    params.context.memberIds.includes(item.paidBy) &&
+    pendingMonths(item, params.todayKey).length > 0;
 
   let posted = 0;
-  for (const item of targets) {
+  for (const item of items.filter(isPostable)) {
     const itemRef = recurringDoc(params.familyId, item.id);
-    const txRef = transactionDoc(params.familyId, `rec_${item.id}_${monthKey}`);
     try {
-      const created = await db.runTransaction(async (tx) => {
-        const [itemSnap, txSnap] = await Promise.all([tx.get(itemRef), tx.get(txRef)]);
-        if (!itemSnap.exists) return false;
+      posted += await db.runTransaction(async (tx) => {
+        const itemSnap = await tx.get(itemRef);
+        if (!itemSnap.exists) return 0;
         const current = toRecurring(itemSnap.id, params.familyId, itemSnap.data() ?? {});
-        if (current.amount === null || !isDueToday(current, params.todayKey)) return false;
+        const { amount } = current;
+        if (amount === null || !isPostable(current)) return 0;
+
+        const months = pendingMonths(current, params.todayKey);
+        const refs = months.map((month) =>
+          transactionDoc(params.familyId, recurringTransactionId(current.id, month)),
+        );
+        const snaps = await tx.getAll(...refs);
 
         const now = FieldValue.serverTimestamp();
-        tx.update(itemRef, { lastPostedMonth: monthKey, updatedAt: now });
-        if (txSnap.exists) return false;
+        tx.update(itemRef, { lastPostedMonth: months[months.length - 1], updatedAt: now });
 
-        const fields = buildTransactionFields(
-          {
-            date: dueDayKey(current, monthKey)!,
-            amount: current.amount,
-            categoryId: current.categoryId,
-            memo: current.name,
-            paidBy: current.paidBy,
-            burdenMode: 'rule',
-            receiptStoragePath: null,
-          },
-          params.context,
-        );
-        tx.create(txRef, {
-          ...fields,
-          familyId: params.familyId,
-          recurringId: current.id,
-          createdBy: params.userId,
-          createdAt: now,
-          updatedAt: now,
+        let created = 0;
+        months.forEach((month, index) => {
+          if (snaps[index]!.exists) return;
+          const fields = buildTransactionFields(
+            {
+              date: dueDayKey(current, month)!,
+              amount,
+              categoryId: current.categoryId,
+              memo: current.name,
+              paidBy: current.paidBy,
+              burdenMode: 'rule',
+              receiptStoragePath: null,
+            },
+            params.context,
+          );
+          tx.create(refs[index]!, {
+            ...fields,
+            familyId: params.familyId,
+            recurringId: current.id,
+            createdBy: params.userId,
+            createdAt: now,
+            updatedAt: now,
+          });
+          created += 1;
         });
-        return true;
+        return created;
       });
-      if (created) posted += 1;
     } catch (error) {
       // 1 件の失敗で画面全体を壊さない。次に開いたときにもう一度試される。
       logger.error('固定費の自動記録に失敗しました', error, {
@@ -242,4 +280,68 @@ export async function postDueRecurring(params: {
     });
   }
   return posted;
+}
+
+/**
+ * 「金額の入力をお願いします」から、その月の分を記録する。
+ *
+ * 同じ transaction の中で lastPostedMonth を進める。進める先は入力した日付の月ではなく
+ * 「どの月の分か」(month)。12 月分を 1/2 の日付で入れても、1 月分が飛ばないようにするため。
+ */
+export async function recordRecurringMonth(params: {
+  familyId: string;
+  userId: string;
+  recurringId: string;
+  month: string;
+  todayKey: string;
+  input: TransactionInput;
+  context: ShareContext;
+}): Promise<string> {
+  const db = getDb();
+  const fields = buildTransactionFields(params.input, params.context);
+  const txRef = transactionDoc(
+    params.familyId,
+    recurringTransactionId(params.recurringId, params.month),
+  );
+
+  await db.runTransaction(async (tx) => {
+    const itemRef = await advancePendingMonth(tx, params);
+    const now = FieldValue.serverTimestamp();
+    tx.create(txRef, {
+      ...fields,
+      familyId: params.familyId,
+      recurringId: itemRef.id,
+      createdBy: params.userId,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  logger.info('固定費の金額を記録しました', {
+    userId: params.userId,
+    familyId: params.familyId,
+    action: 'recurring.record',
+    recurringId: params.recurringId,
+    // 金額・店名はログに出さない
+  });
+  return txRef.id;
+}
+
+/**
+ * 未記録のいちばん古い月が month であることを確かめて、lastPostedMonth をそこまで進める。
+ * 相手が先に入力していたら (画面が古かったら) conflict にして、二重の記録や月の飛ばしを防ぐ。
+ */
+async function advancePendingMonth(
+  tx: Transaction,
+  params: { familyId: string; recurringId: string; month: string; todayKey: string },
+): Promise<DocumentReference> {
+  const ref = recurringDoc(params.familyId, params.recurringId);
+  const snap = await tx.get(ref);
+  if (!snap.exists) throw notFound('固定費が見つかりません。');
+  const current = toRecurring(snap.id, params.familyId, snap.data() ?? {});
+  if (pendingMonths(current, params.todayKey)[0] !== params.month) {
+    throw conflict('この月の分はもう記録されています。');
+  }
+  tx.update(ref, { lastPostedMonth: params.month, updatedAt: FieldValue.serverTimestamp() });
+  return ref;
 }

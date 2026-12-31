@@ -89,7 +89,7 @@ export function QuickEntry({
   visibleCategoryIds,
   todayKey,
   initial,
-  recurringId = null,
+  recurring = null,
   initialScope = 'pair',
 }: {
   familyId: string;
@@ -99,7 +99,8 @@ export function QuickEntry({
   visibleCategoryIds: CategoryId[];
   todayKey: string;
   initial: QuickEntryInitial;
-  recurringId?: string | null;
+  /** 固定費の「入力待ち」から開いたときの、固定費と「どの月の分か」 */
+  recurring?: { id: string; month: string } | null;
   /** 新しく記録するときに最初に選んでおく側 (/add?scope=me なら自分だけ) */
   initialScope?: EntryScope;
 }) {
@@ -107,9 +108,9 @@ export function QuickEntry({
   const isPersonalEdit = Boolean(initial.personalExpenseId);
   const isEdit = isPairEdit || isPersonalEdit;
   // 編集と固定費からの記録では、どちらの記録かは決まっているので切り替えを出さない
-  const canSwitchScope = !isEdit && !recurringId;
+  const canSwitchScope = !isEdit && !recurring;
   const [scope, setScope] = useState<EntryScope>(
-    isPersonalEdit ? 'me' : isPairEdit || recurringId ? 'pair' : initialScope,
+    isPersonalEdit ? 'me' : isPairEdit || recurring ? 'pair' : initialScope,
   );
   const isMe = scope === 'me';
 
@@ -212,7 +213,12 @@ export function QuickEntry({
       {initial.personalExpenseId ? (
         <input type="hidden" name="expenseId" value={initial.personalExpenseId} />
       ) : null}
-      {recurringId ? <input type="hidden" name="recurringId" value={recurringId} /> : null}
+      {recurring ? (
+        <>
+          <input type="hidden" name="recurringId" value={recurring.id} />
+          <input type="hidden" name="recurringMonth" value={recurring.month} />
+        </>
+      ) : null}
       <input type="hidden" name="amount" value={digits} />
       <input type="hidden" name="categoryId" value={categoryId ?? ''} />
       <input type="hidden" name="paidBy" value={paidBy} />

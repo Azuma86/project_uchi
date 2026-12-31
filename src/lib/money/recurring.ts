@@ -1,4 +1,10 @@
-import { addDaysToDayKey, daysInMonthKey, monthKeyOfDayKey, shiftMonthKey } from '@/lib/datetime';
+import {
+  addDaysToDayKey,
+  daysInMonthKey,
+  jstMonthKey,
+  monthKeyOfDayKey,
+  shiftMonthKey,
+} from '@/lib/datetime';
 import type { RecurringItem } from '@/lib/types';
 
 /**
@@ -26,19 +32,38 @@ export function isPostedFor(item: Pick<RecurringItem, 'lastPostedMonth'>, monthK
   return item.lastPostedMonth !== null && item.lastPostedMonth >= monthKey;
 }
 
+/** さかのぼって記録する月数の上限 (今月は数えない) */
+export const MAX_CATCH_UP_MONTHS = 12;
+
 /**
- * 今日の時点で記録すべき (引き落とし日を過ぎていて、まだ記録していない) か。
- * 金額が決まっているものは自動で記録し、決まっていないものは入力を促す。
+ * 引き落とし日を過ぎていて、まだ記録していない月 (古い順)。
+ * 金額が決まっているものは自動で記録し、決まっていないものは古い月から入力を促す。
+ *
+ * 自動の記録は画面を開いたときにだけ動くので、引き落とし日のあと誰も開かないまま
+ * 月が変わることがある。今月だけでなく、最後に記録した月の翌月から順に見て取りこぼさない。
+ * lastPostedMonth が無い (一度も記録していない) ものは、登録した月から見る。
  */
-export function isDueToday(
-  item: Pick<RecurringItem, 'active' | 'lastPostedMonth'> & Schedule,
+export function pendingMonths(
+  item: Pick<RecurringItem, 'active' | 'lastPostedMonth' | 'createdAt'> & Schedule,
   todayKey: string,
-): boolean {
-  if (!item.active) return false;
-  const monthKey = monthKeyOfDayKey(todayKey);
-  const due = dueDayKey(item, monthKey);
-  if (!due || due > todayKey) return false;
-  return !isPostedFor(item, monthKey);
+): string[] {
+  if (!item.active) return [];
+  const thisMonth = monthKeyOfDayKey(todayKey);
+  const oldest = shiftMonthKey(thisMonth, -MAX_CATCH_UP_MONTHS);
+  const next = item.lastPostedMonth
+    ? shiftMonthKey(item.lastPostedMonth, 1)
+    : jstMonthKey(item.createdAt);
+
+  const months: string[] = [];
+  for (
+    let monthKey = next > oldest ? next : oldest;
+    monthKey <= thisMonth;
+    monthKey = shiftMonthKey(monthKey, 1)
+  ) {
+    const due = dueDayKey(item, monthKey);
+    if (due && due <= todayKey) months.push(monthKey);
+  }
+  return months;
 }
 
 export type UpcomingPayment<T> = { item: T; dueDate: string };
@@ -74,7 +99,8 @@ export function annualAmount(item: Pick<RecurringItem, 'amount' | 'frequency'>):
 }
 
 /**
- * 登録した月の分を記録済みとして扱うかどうか。
+ * 登録したときの lastPostedMonth。返した月の翌月の分から記録される。
+ *
  * 引き落とし日を過ぎてから登録した固定費は、今月分をすでに手で記録している
  * ことが多いので、ユーザーが「今月分も記録する」を選んだときだけ今月から記録する。
  */
@@ -82,9 +108,29 @@ export function initialLastPostedMonth(
   item: Schedule,
   todayKey: string,
   postThisMonth: boolean,
+): string {
+  const thisMonth = monthKeyOfDayKey(todayKey);
+  const due = dueDayKey(item, thisMonth);
+  const alreadyDue = due !== null && due <= todayKey;
+  return alreadyDue && !postThisMonth ? thisMonth : shiftMonthKey(thisMonth, -1);
+}
+
+/**
+ * 固定費を編集したあとの lastPostedMonth。
+ *
+ * 止めていた間の分や、頻度・月を変える前の分までさかのぼって記録しないように、
+ * 再開したときと頻度・月を変えたときは、先月までを記録済みとして扱う。
+ */
+export function lastPostedMonthAfterEdit(
+  current: Pick<RecurringItem, 'active' | 'lastPostedMonth' | 'frequency' | 'month'>,
+  next: Pick<RecurringItem, 'active' | 'frequency' | 'month'>,
+  todayKey: string,
 ): string | null {
-  const monthKey = monthKeyOfDayKey(todayKey);
-  const due = dueDayKey(item, monthKey);
-  if (!due || due > todayKey) return null;
-  return postThisMonth ? null : monthKey;
+  const resumed = !current.active && next.active;
+  const rescheduled = current.frequency !== next.frequency || current.month !== next.month;
+  if (!resumed && !rescheduled) return current.lastPostedMonth;
+  const previousMonth = shiftMonthKey(monthKeyOfDayKey(todayKey), -1);
+  return current.lastPostedMonth && current.lastPostedMonth > previousMonth
+    ? current.lastPostedMonth
+    : previousMonth;
 }

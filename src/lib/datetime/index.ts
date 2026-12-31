@@ -160,6 +160,11 @@ export function monthKeyOfDayKey(dayKey: string): string {
   return dayKey.slice(0, 7);
 }
 
+/** "2026-11" → "11月" */
+export function shortMonthLabel(monthKey: string): string {
+  return `${Number(monthKey.slice(5, 7))}月`;
+}
+
 export function isValidMonthKey(value: string): boolean {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }

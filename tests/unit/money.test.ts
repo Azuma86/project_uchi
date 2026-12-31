@@ -5,7 +5,8 @@ import {
   annualAmount,
   dueDayKey,
   initialLastPostedMonth,
-  isDueToday,
+  lastPostedMonthAfterEdit,
+  pendingMonths,
   upcomingPayments,
 } from '@/lib/money/recurring';
 import { addDaysToDayKey, daysInMonthKey } from '@/lib/datetime';
@@ -277,17 +278,58 @@ describe('固定費の引き落とし日', () => {
   });
 
   it('引き落とし日を過ぎていて未記録なら記録対象', () => {
-    expect(isDueToday(item({}), '2026-12-27')).toBe(true);
-    expect(isDueToday(item({}), '2026-12-26')).toBe(false);
+    const rent = item({ lastPostedMonth: '2026-11' });
+    expect(pendingMonths(rent, '2026-12-27')).toEqual(['2026-12']);
+    expect(pendingMonths(rent, '2026-12-26')).toEqual([]);
   });
 
   it('記録済み・停止中なら対象外', () => {
-    expect(isDueToday(item({ lastPostedMonth: '2026-12' }), '2026-12-28')).toBe(false);
-    expect(isDueToday(item({ active: false }), '2026-12-28')).toBe(false);
+    expect(pendingMonths(item({ lastPostedMonth: '2026-12' }), '2026-12-28')).toEqual([]);
+    expect(pendingMonths(item({ active: false }), '2026-12-28')).toEqual([]);
   });
 
-  it('前の月に記録済みでも、今月分は対象になる', () => {
-    expect(isDueToday(item({ lastPostedMonth: '2026-11' }), '2026-12-28')).toBe(true);
+  it('引き落とし日のあと開かないまま年が変わっても、抜けた月が古い順に残る', () => {
+    const rent = item({ dayOfMonth: 31, lastPostedMonth: '2026-10' });
+    expect(pendingMonths(rent, '2027-01-02')).toEqual(['2026-11', '2026-12']);
+    expect(pendingMonths(rent, '2027-01-31')).toEqual(['2026-11', '2026-12', '2027-01']);
+  });
+
+  it('一度も記録していなければ、登録した月 (JST) より前にはさかのぼらない', () => {
+    // UTC では 11/30 だが、JST では 12/1 に登録
+    const rent = item({ createdAt: '2026-11-30T15:00:00.000Z' });
+    expect(pendingMonths(rent, '2027-01-02')).toEqual(['2026-12']);
+  });
+
+  it('さかのぼるのは 12 か月まで', () => {
+    const months = pendingMonths(item({ lastPostedMonth: '2024-01' }), '2026-12-28');
+    expect(months).toHaveLength(13);
+    expect(months[0]).toBe('2025-12');
+    expect(months.at(-1)).toBe('2026-12');
+  });
+
+  it('毎年のものは、その月だけがさかのぼる対象になる', () => {
+    const tax = item({ frequency: 'yearly', month: 5, dayOfMonth: 31, lastPostedMonth: '2025-05' });
+    expect(pendingMonths(tax, '2026-05-30')).toEqual([]);
+    expect(pendingMonths(tax, '2026-08-01')).toEqual(['2026-05']);
+  });
+
+  it('再開・頻度の変更のあとは、先月までさかのぼらない', () => {
+    const paused = item({ active: false, lastPostedMonth: '2026-08' });
+    expect(lastPostedMonthAfterEdit(paused, { ...paused, active: true }, '2026-12-28')).toBe('2026-11');
+
+    const yearly = item({ frequency: 'yearly', month: 3, lastPostedMonth: '2026-03' });
+    expect(
+      lastPostedMonthAfterEdit(yearly, { active: true, frequency: 'monthly', month: null }, '2026-12-28'),
+    ).toBe('2026-11');
+  });
+
+  it('編集しても、記録済みの月は戻らず、日付や金額だけの変更では変わらない', () => {
+    const rent = item({ lastPostedMonth: '2026-12' });
+    expect(
+      lastPostedMonthAfterEdit(rent, { active: true, frequency: 'yearly', month: 12 }, '2026-12-28'),
+    ).toBe('2026-12');
+    const missed = item({ lastPostedMonth: '2026-09' });
+    expect(lastPostedMonthAfterEdit(missed, missed, '2026-12-28')).toBe('2026-09');
   });
 
   it('近いうちの引き落としは月をまたいで拾い、日付順に並ぶ', () => {
@@ -314,8 +356,8 @@ describe('固定費の引き落とし日', () => {
   it('引き落とし日を過ぎてから登録したら、選んだときだけ今月分も記録する', () => {
     const rent = item({});
     expect(initialLastPostedMonth(rent, '2026-12-28', false)).toBe('2026-12');
-    expect(initialLastPostedMonth(rent, '2026-12-28', true)).toBeNull();
+    expect(initialLastPostedMonth(rent, '2026-12-28', true)).toBe('2026-11');
     // 引き落とし日の前なら、今月の引き落とし日に記録される
-    expect(initialLastPostedMonth(rent, '2026-12-10', false)).toBeNull();
+    expect(initialLastPostedMonth(rent, '2026-12-10', false)).toBe('2026-11');
   });
 });

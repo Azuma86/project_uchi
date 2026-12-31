@@ -8,8 +8,14 @@ import { listRecurring, postDueRecurring } from '@/lib/data/recurring';
 import { listMonthTransactions, listOpenTransactions } from '@/lib/data/transactions';
 import { computeNetBalance, summarizeMonth } from '@/lib/money/balance';
 import { buildMyMonth } from '@/lib/money/my-month';
-import { isDueToday, upcomingPayments } from '@/lib/money/recurring';
-import { currentJstMonthKey, jstInputToUtc, relativeDayLabel, todayJstDayKey } from '@/lib/datetime';
+import { pendingMonths, upcomingPayments } from '@/lib/money/recurring';
+import {
+  currentJstMonthKey,
+  jstInputToUtc,
+  relativeDayLabel,
+  shortMonthLabel,
+  todayJstDayKey,
+} from '@/lib/datetime';
 import { findMember, toMemberViews, type MemberView } from '@/lib/members';
 import { AppHeader } from '@/components/nav/app-header';
 import { Card, EmptyState, PageMain, SectionHeader } from '@/components/ui/card';
@@ -76,12 +82,13 @@ export default async function HomePage() {
     userId: session.userId,
   });
 
-  // 金額を入力してもらう固定費 (毎回金額が変わるもの、支払う人が抜けたもの)
-  const pendingInputs = recurring.filter(
-    (item) =>
-      isDueToday(item, todayKey) &&
-      (item.amount === null || !household.memberIds.includes(item.paidBy)),
-  );
+  // 金額を入力してもらう固定費 (毎回金額が変わるもの、支払う人が抜けたもの)。
+  // 何か月分かたまっていても、古い月から 1 つずつ出す (入力すると次の月が出る)
+  const pendingInputs = recurring.flatMap((item) => {
+    if (item.amount !== null && household.memberIds.includes(item.paidBy)) return [];
+    const month = pendingMonths(item, todayKey)[0];
+    return month ? [{ item, month }] : [];
+  });
   const upcoming = upcomingPayments(recurring, todayKey, 7);
 
   const setup = {
@@ -203,24 +210,29 @@ export default async function HomePage() {
               />
               <Card className="overflow-hidden">
                 <ul className="divide-y divide-line/70">
-                  {pendingInputs.map((item) => (
-                    <li key={item.id}>
-                      <Link
-                        href={`/add?recurring=${item.id}`}
-                        className="flex min-h-[64px] items-center gap-3 px-4 py-2 transition-colors hover:bg-surface-muted/60"
+                  {pendingInputs.map(({ item, month }) => (
+                    <li
+                      key={`${item.id}-${month}`}
+                      className="relative flex min-h-[64px] items-center gap-2 px-4 py-2 transition-colors hover:bg-surface-muted/60"
+                    >
+                      <CategoryIcon categoryId={item.categoryId} size="sm" />
+                      <span className="ml-1 min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-semibold text-ink">
+                          {item.name}
+                        </span>
+                        <span className="block truncate text-xs text-ink-faint">
+                          {shortMonthLabel(month)}分
+                        </span>
+                      </span>
+                      {/* 行のどこを押しても入力画面が開くよう、リンクの押せる範囲を行全体に広げる */}
+                      <ButtonLink
+                        href={`/add?recurring=${item.id}&month=${month}`}
+                        variant="soft"
+                        size="sm"
+                        className="after:absolute after:inset-0 after:content-['']"
                       >
-                        <CategoryIcon categoryId={item.categoryId} size="sm" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[15px] font-semibold text-ink">
-                            {item.name}
-                          </span>
-                          <span className="block text-xs text-ink-faint">金額がまだ入っていません</span>
-                        </span>
-                        <span className="flex items-center gap-0.5 rounded-full bg-brand-soft px-3 py-1.5 text-sm font-bold text-brand-dark">
-                          入力する
-                          <ChevronRightIcon size={14} />
-                        </span>
-                      </Link>
+                        入力する
+                      </ButtonLink>
                     </li>
                   ))}
                 </ul>
