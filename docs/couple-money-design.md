@@ -309,7 +309,7 @@ families/{familyId}                         ← ペア
   │     └── date, yearMonth ('2026-12', JST), amount, categoryId, memo,
   │         paidBy, burdenMode, shares { uid: 円 }, advance,
   │         settleStatus, settlementId, recurringId, receiptStoragePath,
-  │         comments [{ id, userId, text, createdAt }], commentUnreadBy uid[],
+  │         comments [{ id, userId, text, createdAt, read }], commentUnreadBy uid[],
   │         createdBy, createdAt, updatedAt
   │
   ├── recurring/{recurringId}               ← 固定費

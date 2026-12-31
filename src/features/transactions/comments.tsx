@@ -1,22 +1,27 @@
 'use client';
 
-import { startTransition, useActionState, useEffect, useRef } from 'react';
+import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
+import { useFormStatus } from 'react-dom';
 import {
   addCommentAction,
   deleteCommentAction,
   markCommentsReadAction,
 } from '@/features/transactions/comment-actions';
+import { catchNetworkError } from '@/lib/client-action';
 import { COMMENT_PRESETS, MAX_COMMENT_LENGTH, MAX_COMMENTS } from '@/lib/comments';
 import { formatJstDateTime } from '@/lib/datetime';
 import { emptyFormState } from '@/lib/form-state';
 import { findMember, type MemberView } from '@/lib/members';
 import type { TransactionComment } from '@/lib/types';
 import { Avatar } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
+import { Button, Spinner } from '@/components/ui/button';
 import { Card, SectionHeader } from '@/components/ui/card';
 import { ConfirmButton } from '@/components/ui/confirm-button';
 import { FormError, TextInput } from '@/components/ui/field';
 import { cn } from '@/lib/cn';
+
+const sendComment = catchNetworkError(addCommentAction);
+const removeComment = catchNetworkError(deleteCommentAction);
 
 /**
  * 記録へのひとこと。
@@ -35,15 +40,26 @@ export function Comments({
   comments: TransactionComment[];
   members: MemberView[];
   selfId: string;
-  /** 相手のひとことをまだ読んでいないか (表示したら読んだことにする) */
+  /** 相手のひとことをまだ読んでいないか (画面に入ったら読んだことにする) */
   unread: boolean;
 }) {
-  const [state, action, pending] = useActionState(addCommentAction, emptyFormState);
-  const [deleteState, deleteAction, deleting] = useActionState(deleteCommentAction, emptyFormState);
+  const [state, action, pending] = useActionState(sendComment, emptyFormState);
+  const [deleteState, deleteAction] = useActionState(removeComment, emptyFormState);
   const isFull = comments.length >= MAX_COMMENTS;
 
+  // 開いただけでは負担の内訳の下に隠れていることがあるので、いちばん新しいひとことが
+  // 画面に入ってから読んだことにする
+  const latestRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
-    if (unread) void markCommentsReadAction({ familyId, transactionId });
+    if (!unread || !latestRef.current) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      // 通信に失敗しても「届いています」が残るだけなので、何も出さない
+      markCommentsReadAction({ familyId, transactionId }).catch(() => undefined);
+    });
+    observer.observe(latestRef.current);
+    return () => observer.disconnect();
   }, [unread, familyId, transactionId]);
 
   const target = (
@@ -54,17 +70,18 @@ export function Comments({
   );
 
   return (
-    <section>
+    <section id="comments" className="scroll-mt-20">
       <SectionHeader title="ひとこと" />
       <Card className="flex flex-col gap-4 p-4">
         {comments.length > 0 ? (
           <ul className="flex flex-col gap-3">
-            {comments.map((comment) => {
+            {comments.map((comment, index) => {
               const author = findMember(members, comment.userId);
               const isMine = comment.userId === selfId;
               return (
                 <li
                   key={comment.id}
+                  ref={index === comments.length - 1 ? latestRef : undefined}
                   className={cn('flex items-start gap-2', isMine && 'flex-row-reverse')}
                 >
                   <Avatar
@@ -84,17 +101,7 @@ export function Comments({
                         <form action={deleteAction}>
                           {target}
                           <input type="hidden" name="commentId" value={comment.id} />
-                          <ConfirmButton
-                            variant="ghost"
-                            size="sm"
-                            tone="danger"
-                            pending={deleting}
-                            title="このひとことを消しますか？"
-                            description={comment.text}
-                            confirmLabel="消す"
-                          >
-                            消す
-                          </ConfirmButton>
+                          <DeleteButton text={comment.text} />
                         </form>
                       ) : null}
                     </div>
@@ -117,17 +124,11 @@ export function Comments({
                 <form key={text} action={action}>
                   {target}
                   <input type="hidden" name="text" value={text} />
-                  <button
-                    type="submit"
-                    disabled={pending}
-                    className="pressable min-h-[44px] rounded-full border border-line bg-surface px-3 text-sm font-semibold text-ink-soft hover:bg-surface-muted disabled:opacity-60"
-                  >
-                    {text}
-                  </button>
+                  <PresetButton text={text} disabled={pending} />
                 </form>
               ))}
             </div>
-            <CommentForm action={action} pending={pending} sent={state}>
+            <CommentForm action={action} disabled={pending} sent={state}>
               {target}
             </CommentForm>
             <FormError message={state.error} />
@@ -138,19 +139,55 @@ export function Comments({
   );
 }
 
+// 押したボタンだけにくるくるを出すため、送信中かどうかは親の <form> から読む
+
+function DeleteButton({ text }: { text: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <ConfirmButton
+      variant="ghost"
+      size="sm"
+      tone="danger"
+      pending={pending}
+      title="このひとことを消しますか？"
+      description={text}
+      confirmLabel="消す"
+    >
+      消す
+    </ConfirmButton>
+  );
+}
+
+function PresetButton({ text, disabled }: { text: string; disabled: boolean }) {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={disabled}
+      aria-busy={pending || undefined}
+      className="pressable flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-sm font-semibold text-ink-soft hover:bg-surface-muted disabled:opacity-60"
+    >
+      {pending ? <Spinner /> : null}
+      {text}
+    </button>
+  );
+}
+
 /** 自由入力。送れたら空にし、送れなかったら書いた文を残す */
 function CommentForm({
   action,
-  pending,
+  disabled,
   sent,
   children,
 }: {
   action: (formData: FormData) => void;
-  pending: boolean;
+  disabled: boolean;
   sent: { success?: string | null };
   children: React.ReactNode;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  // 送ったときの結果を控える。結果が新しくなるまでが「この入力欄から送信中」
+  const [sentBefore, setSentBefore] = useState<object | null>(null);
   const submitted = useRef(false);
 
   useEffect(() => {
@@ -165,6 +202,7 @@ function CommentForm({
       onSubmit={(event) => {
         event.preventDefault();
         submitted.current = true;
+        setSentBefore(sent);
         const formData = new FormData(event.currentTarget);
         startTransition(() => action(formData));
       }}
@@ -180,7 +218,14 @@ function CommentForm({
         autoComplete="off"
         enterKeyHint="send"
       />
-      <Button type="submit" variant="soft" size="md" pending={pending} className="shrink-0">
+      <Button
+        type="submit"
+        variant="soft"
+        size="md"
+        disabled={disabled}
+        pending={disabled && sentBefore === sent}
+        className="shrink-0"
+      >
         送る
       </Button>
     </form>

@@ -215,12 +215,12 @@ export default async function HomePage() {
                 <ul className="divide-y divide-line/70">
                   {commented.slice(0, 5).map((transaction) => {
                     const latest = transaction.comments
-                      .filter((comment) => comment.userId !== session.userId)
+                      .filter((comment) => comment.userId !== session.userId && !comment.read)
                       .at(-1);
                     return (
                       <li key={transaction.id}>
                         <Link
-                          href={`/transactions/${transaction.id}`}
+                          href={`/transactions/${transaction.id}#comments`}
                           className="flex min-h-[64px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-muted/60 active:bg-surface-muted"
                         >
                           <CategoryIcon categoryId={transaction.categoryId} size="sm" />

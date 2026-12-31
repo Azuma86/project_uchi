@@ -206,6 +206,8 @@ export type TransactionComment = {
   userId: string;
   text: string;
   createdAt: string;
+  /** 相手が読んだか */
+  read: boolean;
 };
 
 /** families/{familyId}/transactions/{transactionId} */

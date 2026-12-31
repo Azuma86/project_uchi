@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { Timestamp } from 'firebase-admin/firestore';
 import { getDb } from '@/lib/firebase/admin';
 import { transactionDoc, transactionsCol } from '@/lib/data/paths';
 import { conflict, forbidden, notFound } from '@/lib/errors';
@@ -42,6 +42,7 @@ export async function addComment(params: {
       userId: params.userId,
       text: params.text,
       createdAt: new Date().toISOString(),
+      read: false,
     };
     tx.update(ref, {
       comments: [...comments, comment].map(toStored),
@@ -77,8 +78,8 @@ export async function deleteComment(params: {
       throw forbidden('自分が書いたひとことだけ消せます。');
     }
     const rest = comments.filter((comment) => comment.id !== params.commentId);
-    // 自分のひとことが残っていなければ、相手に「届いています」を出し続けない
-    const stillUnread = rest.some((comment) => comment.userId === params.userId);
+    // 相手がまだ読んでいないひとことが残っていなければ、「届いています」を出し続けない
+    const stillUnread = rest.some((comment) => comment.userId === params.userId && !comment.read);
     tx.update(ref, {
       comments: rest.map(toStored),
       commentUnreadBy: stillUnread
@@ -98,7 +99,18 @@ export async function markCommentsRead(params: {
   await getDb().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return;
-    tx.update(ref, { commentUnreadBy: FieldValue.arrayRemove(params.userId) });
+    const { comments, commentUnreadBy } = toTransaction(
+      snap.id,
+      params.familyId,
+      snap.data() ?? {},
+    );
+    if (!commentUnreadBy.includes(params.userId)) return;
+    tx.update(ref, {
+      comments: comments
+        .map((comment) => (comment.userId === params.userId ? comment : { ...comment, read: true }))
+        .map(toStored),
+      commentUnreadBy: commentUnreadBy.filter((id) => id !== params.userId),
+    });
   });
 }
 

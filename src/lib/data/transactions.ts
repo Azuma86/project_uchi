@@ -2,7 +2,7 @@ import 'server-only';
 import { FieldValue, Timestamp, type DocumentData } from 'firebase-admin/firestore';
 import { getDb } from '@/lib/firebase/admin';
 import { transactionDoc, transactionsCol } from '@/lib/data/paths';
-import { num, str, strList, strOrNull, tsToIso } from '@/lib/firebase/converters';
+import { bool, num, str, strList, strOrNull, tsToIso } from '@/lib/firebase/converters';
 import { invalidInput, notFound } from '@/lib/errors';
 import { jstInputToUtc, jstMonthKey } from '@/lib/datetime';
 import { computeShares, settleStatusFor } from '@/lib/money/shares';
@@ -69,6 +69,7 @@ function parseComments(value: unknown): TransactionComment[] {
       userId: str(entry?.userId),
       text: str(entry?.text),
       createdAt: tsToIso(entry?.createdAt),
+      read: bool(entry?.read),
     }))
     .filter((comment) => comment.id && comment.text);
 }

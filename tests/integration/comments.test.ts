@@ -80,6 +80,18 @@ describe('ひとこと', () => {
     expect(await unreadOf(ME)).toEqual([]);
   });
 
+  it('読んでいないひとことを消したら、読み終えた前のひとことを新着として出さない', async () => {
+    const id = await create();
+    await say(id, PARTNER, '読んだもの');
+    await markCommentsRead({ familyId, transactionId: id, userId: ME });
+    await say(id, PARTNER, 'まちがえた');
+    expect(await unreadOf(ME)).toEqual([id]);
+
+    const latest = (await get(id)).comments.at(-1)!;
+    await deleteComment({ familyId, transactionId: id, commentId: latest.id, userId: PARTNER });
+    expect(await unreadOf(ME)).toEqual([]);
+  });
+
   it('同時に書いても両方残り、上限を超えたら断る', async () => {
     const id = await create();
     await Promise.all([say(id, ME, 'A'), say(id, PARTNER, 'B')]);
