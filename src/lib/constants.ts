@@ -22,6 +22,9 @@ export const APP_TIME_ZONE = 'Asia/Tokyo';
 /** 通貨。日本円は小数点以下を持たない。 */
 export const APP_CURRENCY = 'JPY';
 
+/** 1 件の記録に入れられる金額の上限 (円) */
+export const MAX_YEN_AMOUNT = 10_000_000;
+
 /** テーマカラー (PWA manifest / ブラウザ UI と揃える) */
 export const APP_THEME_COLOR = '#f6f5f1';
 /** ベースカラー = オーシャンブルー。globals.css の --color-brand と同じ値。 */
