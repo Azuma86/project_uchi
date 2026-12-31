@@ -363,7 +363,7 @@ async function advancePendingMonth(
   if (!snap.exists) throw notFound('固定費が見つかりません。');
   const current = toRecurring(snap.id, params.familyId, snap.data() ?? {});
   if (pendingMonths(current, params.todayKey)[0] !== params.month) {
-    throw conflict('この月の分はもう記録されています。');
+    throw conflict('この月の分はもう済んでいます。');
   }
   tx.update(ref, { lastPostedMonth: params.month, updatedAt: FieldValue.serverTimestamp() });
   return ref;
