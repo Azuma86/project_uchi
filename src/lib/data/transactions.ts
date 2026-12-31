@@ -2,6 +2,7 @@ import 'server-only';
 import { FieldValue, Timestamp, type DocumentData } from 'firebase-admin/firestore';
 import { getDb } from '@/lib/firebase/admin';
 import { transactionDoc, transactionsCol } from '@/lib/data/paths';
+import { createOnce } from '@/lib/data/create-once';
 import { bool, num, str, strList, strOrNull, tsToIso } from '@/lib/firebase/converters';
 import { invalidInput, notFound } from '@/lib/errors';
 import { jstInputToUtc, jstMonthKey } from '@/lib/datetime';
@@ -209,11 +210,14 @@ export async function createTransaction(params: {
   userId: string;
   input: TransactionInput;
   context: ShareContext;
+  /** 端末で作った ID (UUID)。前に届いていた記録をもう一度送っても 2 件にしない */
+  id?: string | null;
 }): Promise<string> {
   const fields = buildTransactionFields(params.input, params.context);
-  const ref = transactionsCol(params.familyId).doc();
+  const col = transactionsCol(params.familyId);
+  const ref = params.id ? col.doc(params.id) : col.doc();
   const now = FieldValue.serverTimestamp();
-  await ref.create({
+  const created = await createOnce(ref, params.userId, {
     ...fields,
     familyId: params.familyId,
     recurringId: null,
@@ -221,6 +225,7 @@ export async function createTransaction(params: {
     createdAt: now,
     updatedAt: now,
   });
+  if (!created) return ref.id;
 
   logger.info('支出を記録しました', {
     userId: params.userId,

@@ -5,13 +5,14 @@ import { getAuthAdmin } from '@/lib/firebase/admin';
 import { ensureUserProfile } from '@/lib/data/families';
 import { sessionLoginSchema } from '@/lib/validation/schemas';
 import { serverEnv } from '@/lib/env';
+import { isSameOrigin } from '@/lib/http/same-origin';
 import { logger } from '@/lib/logging/logger';
 import { isAppError } from '@/lib/errors';
 
 /**
  * ログイン / ログアウト用の Route Handler。
  *
- * ここだけ Server Action ではなく Route Handler にしている理由:
+ * Server Action ではなく Route Handler にしている理由:
  *   Cookie の発行は「ブラウザで Firebase SDK がログインを終えた直後」に
  *   ID トークンを渡す必要があり、fetch で明示的に呼ぶ方が流れが分かりやすいため。
  *
@@ -23,24 +24,6 @@ import { isAppError } from '@/lib/errors';
 export const runtime = 'nodejs';
 // 認証はリクエストごとに必ず実行する (キャッシュしてはいけない)
 export const dynamic = 'force-dynamic';
-
-function isSameOrigin(request: NextRequest): boolean {
-  const origin = request.headers.get('origin');
-  if (!origin) {
-    // fetch は同一オリジンでも Origin を付けることが多いが、
-    // 付かない場合は Sec-Fetch-Site で判断する
-    const site = request.headers.get('sec-fetch-site');
-    return site === 'same-origin' || site === 'none';
-  }
-  try {
-    const originHost = new URL(origin).host;
-    const requestHost = request.headers.get('host');
-    if (requestHost && originHost === requestHost) return true;
-    return originHost === new URL(serverEnv.appUrl).host;
-  } catch {
-    return false;
-  }
-}
 
 export async function POST(request: NextRequest) {
   if (!isSameOrigin(request)) {

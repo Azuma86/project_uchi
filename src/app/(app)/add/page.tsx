@@ -83,6 +83,7 @@ export default async function AddPage({
       <PageMain size="narrow" flushBottom>
         <QuickEntry
           familyId={session.familyId}
+          userId={session.userId}
           members={members}
           rules={household.rules}
           visibleCategoryIds={household.visibleCategoryIds}

@@ -2,31 +2,25 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { recordPairExpense, verifyReceipt } from '@/features/transactions/record';
 import { requireFamilyAccess } from '@/lib/auth/session';
 import { getHousehold } from '@/lib/data/household';
 import {
   changeTransactionBurden,
-  createTransaction,
   deleteTransaction,
   getTransaction,
   updateTransaction,
 } from '@/lib/data/transactions';
-import { recordRecurringMonth } from '@/lib/data/recurring';
 import { undoCreateTransaction } from '@/lib/data/undo-create';
 import {
-  createTransactionSchema,
+  recordRecurringSchema,
   transactionIdSchema,
   updateTransactionSchema,
 } from '@/lib/validation/schemas';
 import { field, toFormState, type FormState } from '@/lib/actions';
-import { todayJstDayKey } from '@/lib/datetime';
-import { formatYen, parseYenInput } from '@/lib/format';
+import { parseYenInput } from '@/lib/format';
 import { canTreat } from '@/lib/permissions';
 import { forbidden, notFound } from '@/lib/errors';
-import { verifyUploadedObject } from '@/lib/storage/gcs';
-import { isPathOwnedByFamily } from '@/lib/storage/paths';
-import { notifySafely } from '@/lib/notifications';
-import { CATEGORY_LABEL } from '@/lib/types';
 import { logger } from '@/lib/logging/logger';
 
 /**
@@ -52,71 +46,43 @@ function readTransactionForm(formData: FormData) {
   };
 }
 
-/** レシートが指定されている場合、実物の存在とサイズ・形式を検証する */
-async function verifyReceipt(familyId: string, receiptStoragePath: string | null): Promise<void> {
-  if (!receiptStoragePath) return;
-  if (!isPathOwnedByFamily(receiptStoragePath, familyId)) {
-    throw forbidden('レシートの保存先が正しくありません。');
-  }
-  await verifyUploadedObject({ storagePath: receiptStoragePath, familyId, kind: 'receipt' });
-}
-
 function revalidateMoneyPages(): void {
   revalidatePath('/home');
   revalidatePath('/transactions');
   revalidatePath('/settle');
 }
 
-export async function createTransactionAction(
+/**
+ * 固定費の「入力待ち」から、その月の金額を記録する。
+ * ふつうの新しい記録は、圏外でも失わないよう /api/entries で受け取る。
+ */
+export async function recordRecurringAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
   let transactionId = '';
   try {
-    const recurringId = field(formData, 'recurringId');
-    const parsed = createTransactionSchema.safeParse({
+    const parsed = recordRecurringSchema.safeParse({
       familyId: field(formData, 'familyId'),
       transaction: readTransactionForm(formData),
-      recurring: recurringId ? { id: recurringId, month: field(formData, 'recurringMonth') } : null,
+      recurring: { id: field(formData, 'recurringId'), month: field(formData, 'recurringMonth') },
     });
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? '入力内容を確認してください。' };
     }
 
     const session = await requireFamilyAccess(parsed.data.familyId);
-    const household = await getHousehold(session.familyId);
-    const { transaction: input, recurring } = parsed.data;
-    await verifyReceipt(session.familyId, input.receiptStoragePath);
-
-    const base = { familyId: session.familyId, userId: session.userId, input, context: household };
-    if (recurring) {
-      transactionId = await recordRecurringMonth({
-        ...base,
-        recurringId: recurring.id,
-        month: recurring.month,
-        todayKey: todayJstDayKey(),
-      });
-    } else {
-      transactionId = await createTransaction(base);
-    }
-
-    const partner = household.members.find((member) => member.userId !== session.userId);
-    if (partner) {
-      await notifySafely({
-        type: 'transaction.created',
-        familyId: session.familyId,
-        recipients: [{ userId: partner.userId }],
-        title: `${session.displayName}さんが記録しました`,
-        body: `${CATEGORY_LABEL[input.categoryId]} ${formatYen(input.amount)}`,
-        path: '/transactions',
-      });
-    }
+    transactionId = await recordPairExpense({
+      session,
+      input: parsed.data.transaction,
+      recurring: parsed.data.recurring,
+    });
   } catch (error) {
-    return toFormState(error, { action: 'transaction.create' });
+    return toFormState(error, { action: 'recurring.record' });
   }
 
   revalidateMoneyPages();
-  // 続けて記録しやすいよう、ホームに戻って「記録しました」を出す (id は「取り消す」に使う)
+  // ホームに戻って「記録しました」を出す (id は「取り消す」に使う)
   redirect(`/home?done=saved&id=${transactionId}`);
 }
 

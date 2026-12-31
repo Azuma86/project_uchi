@@ -55,7 +55,7 @@ iPhone / Android / PC のブラウザから使えます。ホーム画面に追�
 | **固定費** | 家賃・光熱費・通信・サブスク・年払いの保険などを登録。引き落とし日を過ぎたら自動で記録。金額が毎回変わるものは入力を促す |
 | **ホーム** | 今月の負担、精算の状況、金額の入力待ち、7 日以内の引き落とし、最近の記録 |
 | **ペア** | ペアの作成、招待コードによる参加 (2 人まで)、表示名と色 |
-| **PWA** | ホーム画面に追加、スタンドアロン表示、オフライン時の案内 |
+| **PWA** | ホーム画面に追加、スタンドアロン表示、圏外での記録 |
 
 ふたりは対等で、権限の違いはありません。どちらも記録・編集・精算ができます
 (精算済みの記録だけは、精算を取り消すまで変更できません)。
@@ -614,7 +614,7 @@ await fetch('https://firestore.googleapis.com/v1/projects/.../documents/families
 | **Firebase Auth トークン検証** | `verifySessionCookie(cookie, true)` — `checkRevoked=true` で失効済みも弾く |
 | **セッションの安全な保管** | `HttpOnly` + `Secure` (本番) + `SameSite=Lax` Cookie。localStorage に置かない |
 | **XSS** | React の自動エスケープ。`dangerouslySetInnerHTML` を一切使っていない。CSP 相当のヘッダを `next.config.ts` で付与 |
-| **CSRF** | `SameSite=Lax` / Server Actions の Origin 検証 (Next.js 内蔵) / `/api/auth/session` で Origin を明示検証 |
+| **CSRF** | `SameSite=Lax` / Server Actions の Origin 検証 (Next.js 内蔵) / `/api/auth/session`・`/api/entries` で Origin を明示検証 |
 | **入力検証** | Zod スキーマをクライアントと **サーバーの両方** で実行 (`src/lib/validation/`) |
 | **ファイル MIME 検証** | 保存できるのは WebP / JPEG のみ。**GCS 上の実物のメタデータ**を確認 |
 | **ファイルサイズ制限** | 種別ごとに上限。署名前と実物の 2 回チェック |
@@ -1984,7 +1984,7 @@ UCHI+/
 ├── public/
 │   ├── icons/                              # PWA アイコン
 │   ├── sw.js                               # Service Worker
-│   └── offline.html                        # オフライン時の案内
+│   └── offline.html                        # 圏外の画面の控えもないときの案内
 │
 ├── .github/workflows/                      # ci.yml / deploy.yml
 ├── Dockerfile                              # マルチステージビルド
@@ -2065,7 +2065,7 @@ UCHI+/
 | **アプリ内の送金** | お金の受け渡しはアプリの外で行い、記録だけを持つ | — |
 | **LINE ログイン** | 初期版では不要 | カスタムトークン方式で追加可能 ([ADR 004](./docs/adr/004-auth.md) に手順あり) |
 | **Push 通知** | iOS の Web Push は制約が多い | Firebase Cloud Messaging + Service Worker |
-| **本格的なオフライン対応** | お金の記録は最新であるべき | 現状は静的アセットのキャッシュとオフライン案内のみ |
+| **圏外での履歴の表示** | お金の記録は最新であるべき | 圏外でできるのは新しい記録だけ ([ADR 009](docs/adr/009-offline-entry.md)) |
 | **レート制限** | ふたりでは不要 | Cloud Armor / Firebase App Check / Firestore でのカウント |
 | **多言語対応** | 日本語のみ | `next-intl` などを導入 |
 | **ダークモード** | MVP の範囲外 | CSS 変数を `prefers-color-scheme` で切り替え |

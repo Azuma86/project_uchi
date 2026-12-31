@@ -1,13 +1,15 @@
 'use client';
 
-import { useActionState, useEffect, useMemo, useState } from 'react';
-import { createTransactionAction, updateTransactionAction } from '@/features/transactions/actions';
-import {
-  createPersonalExpenseAction,
-  updatePersonalExpenseAction,
-} from '@/features/personal/actions';
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { recordRecurringAction, updateTransactionAction } from '@/features/transactions/actions';
+import { updatePersonalExpenseAction } from '@/features/personal/actions';
 import { ReceiptUploader } from '@/features/transactions/receipt-uploader';
-import { emptyFormState } from '@/lib/form-state';
+import { KEPT, SAVED, saveOrKeep } from '@/features/transactions/save-or-keep';
+import { dropFromDevice, useOfflineEntries } from '@/features/offline/use-offline-store';
+import { catchNetworkError } from '@/lib/client-action';
+import { emptyFormState, type FormState } from '@/lib/form-state';
+import type { OfflineEntry } from '@/lib/offline/outbox';
 import {
   amountEntryFrom,
   EMPTY_AMOUNT,
@@ -27,10 +29,12 @@ import {
   type CategoryId,
   type CategoryRules,
 } from '@/lib/types';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { FormError, TextInput, choiceClass } from '@/components/ui/field';
 import {
   BackspaceIcon,
+  CheckIcon,
   ChevronDownIcon,
   CloseIcon,
   LockIcon,
@@ -56,6 +60,8 @@ import { breakableCategoryLabel, pickableCategoryIds } from '@/lib/categories';
  * 新しく記録するときは上の「ふたり / 自分だけ」で、自分だけの記録 (相手には見えない) に切り替えられる。
  * 自分だけのときは払った人・担当の点・負担の変更・レシート・負担の見込みを出さない。
  * 切り替えても入力中の金額・カテゴリ・日付・メモはそのまま。
+ *
+ * 新しい記録は、圏外や通信の失敗で送れなくても入力を失わないよう、端末に預かる (save-or-keep.ts)。
  */
 
 export type EntryScope = 'pair' | 'me';
@@ -100,17 +106,10 @@ const BURDEN_OPTIONS: { value: BurdenMode; label: string }[] = [
   { value: 'split', label: '今回は折半' },
 ];
 
-export function QuickEntry({
-  familyId,
-  members,
-  rules,
-  visibleCategoryIds,
-  todayKey,
-  initial,
-  recurring = null,
-  initialScope = 'pair',
-}: {
+type QuickEntryProps = {
   familyId: string;
+  /** 記録する人 (ログイン中の自分) */
+  userId: string;
   members: MemberView[];
   rules: CategoryRules;
   /** ペアが記録画面に出すと決めたカテゴリ */
@@ -121,7 +120,32 @@ export function QuickEntry({
   recurring?: { id: string; month: string } | null;
   /** 新しく記録するときに最初に選んでおく側 (/add?scope=me なら自分だけ) */
   initialScope?: EntryScope;
-}) {
+  /** 圏外の画面 (/offline)。送らずに端末に預かる */
+  offline?: boolean;
+  /** 入力の途中かどうかが変わったとき (途中なら、圏外の画面から勝手に移動しない) */
+  onEditingChange?: (editing: boolean) => void;
+};
+
+export function QuickEntry(props: QuickEntryProps) {
+  // 端末に預かったあとの「続けて記録」は、フォームを作り直して最初の状態に戻す (ID も新しくなる)
+  const [round, setRound] = useState(0);
+  return <QuickEntryForm key={round} {...props} onRestart={() => setRound((n) => n + 1)} />;
+}
+
+function QuickEntryForm({
+  familyId,
+  userId,
+  members,
+  rules,
+  visibleCategoryIds,
+  todayKey,
+  initial,
+  recurring = null,
+  initialScope = 'pair',
+  offline = false,
+  onEditingChange,
+  onRestart,
+}: QuickEntryProps & { onRestart: () => void }) {
   const isPairEdit = Boolean(initial.transactionId);
   const isPersonalEdit = Boolean(initial.personalExpenseId);
   const isEdit = isPairEdit || isPersonalEdit;
@@ -131,18 +155,6 @@ export function QuickEntry({
     isPersonalEdit ? 'me' : isPairEdit || recurring ? 'pair' : initialScope,
   );
   const isMe = scope === 'me';
-
-  const [pairState, pairAction, pairPending] = useActionState(
-    isPairEdit ? updateTransactionAction : createTransactionAction,
-    emptyFormState,
-  );
-  const [meState, meAction, mePending] = useActionState(
-    isPersonalEdit ? updatePersonalExpenseAction : createPersonalExpenseAction,
-    emptyFormState,
-  );
-  const state = isMe ? meState : pairState;
-  const action = isMe ? meAction : pairAction;
-  const pending = pairPending || mePending;
 
   const [amountEntry, setAmountEntry] = useState(() => amountEntryFrom(initial.amount));
   const [categoryId, setCategoryId] = useState<CategoryId | null>(initial.categoryId);
@@ -219,9 +231,74 @@ export function QuickEntry({
     return { ruleText, outcome, advance };
   }, [amount, burdenMode, categoryId, memberIds, members, paidBy, partner, rules]);
 
-  const canSubmit = amount > 0 && categoryId !== null && !pending;
-  const submitLabel = pending ? '保存中' : isEdit ? '保存する' : '記録する';
+  // 端末で作る記録の ID。同じフォームから送り直す間は変えない (届いていた記録を 2 件にしないため)
+  const entryIdRef = useRef<string | null>(null);
+
+  /** 新しい記録の内容。編集と固定費の金額の入力は null (端末に預からず、Server Action で送る) */
+  function entryToKeep(formData: FormData): OfflineEntry | null {
+    if (isEdit || recurring || !categoryId) return null;
+    entryIdRef.current ??= crypto.randomUUID();
+    const receipt = formData.get('receiptStoragePath');
+    return {
+      id: entryIdRef.current,
+      userId,
+      familyId,
+      scope,
+      savedAt: new Date().toISOString(),
+      amount,
+      categoryId,
+      paidBy: isMe ? userId : paidBy,
+      date,
+      memo: memo.trim(),
+      burdenMode: isMe ? 'rule' : burdenMode,
+      receiptStoragePath: !isMe && typeof receipt === 'string' && receipt ? receipt : null,
+      maybeSent: false,
+      error: null,
+    };
+  }
+
+  const router = useRouter();
+  const [state, action, pending] = useActionState(
+    async (prev: FormState, formData: FormData): Promise<FormState> => {
+      const entry = entryToKeep(formData);
+      if (!entry) {
+        const save = isPersonalEdit
+          ? updatePersonalExpenseAction
+          : isPairEdit
+            ? updateTransactionAction
+            : recordRecurringAction;
+        return catchNetworkError(save)(prev, formData);
+      }
+      const result = await saveOrKeep(entry, offline);
+      if (result.success === SAVED) {
+        // 続けて記録しやすいよう、一覧に戻って「記録しました」を出す (id は「取り消す」に使う)
+        router.push(isMe ? `/me?done=me-saved&id=${entry.id}` : `/home?done=saved&id=${entry.id}`);
+      }
+      return result;
+    },
+    emptyFormState,
+  );
+  // 保存できたあと、画面が移るまでの間も「保存中」のままにする
+  const busy = pending || state.success === SAVED;
+
+  const editing = state.success !== KEPT && (amount > 0 || categoryId !== null || memo !== '');
+  useEffect(() => onEditingChange?.(editing), [editing, onEditingChange]);
+
+  const canSubmit = amount > 0 && categoryId !== null && !busy;
+  const submitLabel = busy ? '保存中' : isEdit ? '保存する' : '記録する';
   const customDate = date !== todayKey && date !== yesterdayKey;
+
+  if (state.success === KEPT) {
+    return (
+      <KeptNotice
+        entryId={state.data?.entryId ?? ''}
+        userId={userId}
+        offline={offline}
+        summary={`${memo.trim() || (categoryId ? CATEGORY_LABEL[categoryId] : '')} ${formatYen(amount)}`}
+        onRestart={onRestart}
+      />
+    );
+  }
 
   return (
     <form action={action} className="flex flex-col gap-3">
@@ -486,7 +563,7 @@ export function QuickEntry({
       >
         <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-2 rounded-[20px] px-4 text-sm font-semibold text-ink-soft">
           <span>
-            負担を変える・レシートを付ける
+            {offline ? '負担を変える' : '負担を変える・レシートを付ける'}
             {burdenMode !== 'rule' ? (
               <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-dark">
                 変更あり
@@ -517,11 +594,13 @@ export function QuickEntry({
               </div>
             </div>
           ) : null}
-          <ReceiptUploader
-            familyId={familyId}
-            initialStoragePath={initial.receiptStoragePath}
-            initialPreviewUrl={initial.receiptUrl}
-          />
+          {offline ? null : (
+            <ReceiptUploader
+              familyId={familyId}
+              initialStoragePath={initial.receiptStoragePath}
+              initialPreviewUrl={initial.receiptUrl}
+            />
+          )}
         </div>
       </details>
 
@@ -589,5 +668,63 @@ export function QuickEntry({
         </div>
       </div>
     </form>
+  );
+}
+
+/** 端末に預かったあとの表示。フォームと入れ替えて出す (圏外では別の画面に移れないため) */
+function KeptNotice({
+  entryId,
+  userId,
+  offline,
+  summary,
+  onRestart,
+}: {
+  entryId: string;
+  userId: string;
+  offline: boolean;
+  summary: string;
+  onRestart: () => void;
+}) {
+  // 端末から無くなっていたら、この画面を出している間に送り終えている
+  const entry = useOfflineEntries(userId).find((candidate) => candidate.id === entryId);
+  return (
+    <Card className="flex flex-col items-center gap-1 px-5 py-8 text-center">
+      <span className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+        <CheckIcon size={26} />
+      </span>
+      <h2 role="status" className="text-lg font-bold text-ink">
+        {entry ? '端末に預かりました' : '記録しました'}
+      </h2>
+      <p className="text-[15px] font-semibold text-ink-soft">{summary}</p>
+      <p className="mt-1 text-sm leading-relaxed text-ink-faint">
+        {entry
+          ? '次につながった状態でアプリを開くと、自動で送ります'
+          : '通信が戻ったので、預かっていた記録を送りました'}
+      </p>
+      <div className="mt-5 flex w-full flex-col gap-2">
+        <Button type="button" size="lg" onClick={onRestart}>
+          続けて記録
+        </Button>
+        {offline ? null : (
+          <ButtonLink href="/home" variant="secondary" size="lg">
+            ホームへ
+          </ButtonLink>
+        )}
+        {/* 一度送ろうとしたものは届いているかもしれないので、「取り消せた」と思わせない */}
+        {entry && !entry.maybeSent ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="md"
+            onClick={() => {
+              dropFromDevice(entryId);
+              onRestart();
+            }}
+          >
+            取り消す
+          </Button>
+        ) : null}
+      </div>
+    </Card>
   );
 }
