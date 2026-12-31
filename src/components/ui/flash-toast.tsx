@@ -1,10 +1,11 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { undoCreatePersonalExpenseAction } from '@/features/personal/actions';
 import { undoCreateTransactionAction } from '@/features/transactions/actions';
 import { useSession } from '@/components/providers/session-provider';
+import { catchNetworkError } from '@/lib/client-action';
 import { emptyFormState, type FormState } from '@/lib/form-state';
 import { Toast, ToastButton, ToastLink } from '@/components/ui/toast';
 
@@ -17,6 +18,9 @@ import { Toast, ToastButton, ToastLink } from '@/components/ui/toast';
  *
  * Toast は表示したら URL から `done` と `id` を消す。消えたあとも出し続けたいので、
  * 何を出しているかは URL ではなくこのコンポーネントの state で持つ。
+ *
+ * 別の画面に移ったら消す。残しておくと、次の記録のテンキーに「取り消す」が重なり、
+ * 金額を打つつもりで直前の記録を取り消してしまう。
  */
 type UndoAction = (prev: FormState, formData: FormData) => Promise<FormState>;
 type FlashMessage = { message: string; undo?: UndoAction; next?: { href: string; label: string } };
@@ -24,7 +28,7 @@ type FlashMessage = { message: string; undo?: UndoAction; next?: { href: string;
 const MESSAGES: Record<string, FlashMessage> = {
   saved: {
     message: '記録しました',
-    undo: undoCreateTransactionAction,
+    undo: catchNetworkError(undoCreateTransactionAction),
     next: { href: '/add', label: '続けて記録' },
   },
   updated: { message: '保存しました' },
@@ -36,7 +40,7 @@ const MESSAGES: Record<string, FlashMessage> = {
   'me-saved': {
     // 自分だけの記録の画面に移るので、「自分だけ」と書かなくても分かる
     message: '記録しました',
-    undo: undoCreatePersonalExpenseAction,
+    undo: catchNetworkError(undoCreatePersonalExpenseAction),
     next: { href: '/add?scope=me', label: '続けて記録' },
   },
   'me-updated': { message: '保存しました' },
@@ -51,21 +55,25 @@ const UNDO_MS = 8000;
 
 export function FlashToast() {
   const params = useSearchParams();
+  const pathname = usePathname();
   const done = params.get('done');
   const [seen, setSeen] = useState<string | null>(null);
-  const [flash, setFlash] = useState<{ kind: string; id: string | null; serial: number } | null>(
-    null,
-  );
+  const [flash, setFlash] = useState<{
+    kind: string;
+    id: string | null;
+    pathname: string;
+    serial: number;
+  } | null>(null);
 
   // 新しい `done` が来たときだけ出し直す (描画中に前回の値と比べる React の定番の書き方)
   if (done !== seen) {
     setSeen(done);
     if (done && MESSAGES[done]) {
-      setFlash({ kind: done, id: params.get('id'), serial: (flash?.serial ?? 0) + 1 });
+      setFlash({ kind: done, id: params.get('id'), pathname, serial: (flash?.serial ?? 0) + 1 });
     }
   }
 
-  if (!flash) return null;
+  if (!flash || flash.pathname !== pathname) return null;
   const { message, undo, next } = MESSAGES[flash.kind]!;
   if (undo && flash.id) {
     return (
@@ -94,31 +102,26 @@ function UndoableToast({
   const { familyId } = useSession();
   const [state, action, pending] = useActionState(undo, emptyFormState);
 
-  if (state.success || state.error) {
-    return (
-      <Toast
-        key="result"
-        queryKeys={QUERY_KEYS}
-        message={(state.success ?? state.error)!}
-        tone={state.error ? 'error' : 'success'}
-        durationMs={READ_MS}
-      />
-    );
-  }
+  // 結果も同じ Toast に出す (作り直すと、読み上げの対象から外れて「取り消しました」が読まれない)
+  const result = state.success ?? state.error;
   return (
     <Toast
-      key="saved"
       queryKeys={QUERY_KEYS}
-      message={message}
+      message={result ?? message}
+      tone={state.error ? 'error' : 'success'}
       // 取り消している間は、結果が出るまで消さない
-      durationMs={pending ? null : UNDO_MS}
+      durationMs={pending ? null : result ? READ_MS : UNDO_MS}
     >
-      <form action={action}>
-        <input type="hidden" name="familyId" value={familyId} />
-        <input type="hidden" name="id" value={id} />
-        <ToastButton pending={pending}>取り消す</ToastButton>
-      </form>
-      {next && !pending ? <ToastLink href={next.href}>{next.label}</ToastLink> : null}
+      {result ? null : (
+        <>
+          <form action={action}>
+            <input type="hidden" name="familyId" value={familyId} />
+            <input type="hidden" name="id" value={id} />
+            <ToastButton pending={pending}>取り消す</ToastButton>
+          </form>
+          {next && !pending ? <ToastLink href={next.href}>{next.label}</ToastLink> : null}
+        </>
+      )}
     </Toast>
   );
 }

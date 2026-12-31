@@ -7,21 +7,26 @@ import { Spinner } from '@/components/ui/button';
 import { AlertIcon, CheckIcon } from '@/components/ui/icons';
 
 const ACTION_CLASS =
-  'flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-sm font-bold text-brand-on-dark hover:bg-white/10';
+  'flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl px-2 text-sm font-bold hover:bg-white/10';
 
 /** お知らせの中のリンク (「続けて記録」など) */
 export function ToastLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className={ACTION_CLASS}>
+    <Link href={href} className={cn(ACTION_CLASS, 'text-brand-on-dark')}>
       {children}
     </Link>
   );
 }
 
-/** お知らせの中の送信ボタン (「取り消す」)。親の <form> を送る */
+/** お知らせの中の送信ボタン (「取り消す」)。親の <form> を送る。先へ進むリンクと見分けられるよう白にする */
 export function ToastButton({ pending, children }: { pending: boolean; children: ReactNode }) {
   return (
-    <button type="submit" disabled={pending} aria-busy={pending || undefined} className={ACTION_CLASS}>
+    <button
+      type="submit"
+      disabled={pending}
+      aria-busy={pending || undefined}
+      className={cn(ACTION_CLASS, 'text-white')}
+    >
       {pending ? <Spinner /> : null}
       {children}
     </button>
@@ -52,6 +57,7 @@ export function Toast({
   children?: ReactNode;
 }) {
   const [visible, setVisible] = useState(true);
+  const [held, setHeld] = useState(false);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -60,11 +66,12 @@ export function Toast({
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   }, [queryKeys]);
 
+  // キーボードや読み上げで操作している間・ポインターを載せている間は消さない
   useEffect(() => {
-    if (durationMs === null) return;
+    if (durationMs === null || held) return;
     const timer = window.setTimeout(() => setVisible(false), durationMs);
     return () => window.clearTimeout(timer);
-  }, [durationMs]);
+  }, [durationMs, held, message]);
 
   return (
     <div
@@ -79,14 +86,18 @@ export function Toast({
       {/* 消えるときもふわっと消えるよう、要素は残して透明にする */}
       <div
         aria-hidden={!visible}
+        onFocus={() => setHeld(true)}
+        onBlur={() => setHeld(false)}
+        onPointerEnter={(event) => event.pointerType === 'mouse' && setHeld(true)}
+        onPointerLeave={() => setHeld(false)}
         className={cn(
-          'animate-in flex min-h-[60px] w-full max-w-sm items-center gap-1 rounded-2xl bg-ink py-2 pl-4 pr-2 text-[15px] text-white shadow-raised',
+          'animate-in flex min-h-[60px] w-full max-w-sm items-center gap-2 rounded-2xl bg-ink py-2 pl-3 pr-1 text-[15px] text-white shadow-raised',
           visible && 'pointer-events-auto',
         )}
       >
         <span
           className={cn(
-            'mr-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
+            'flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
             tone === 'error' ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-accent',
           )}
         >
@@ -96,8 +107,8 @@ export function Toast({
             <CheckIcon size={16} strokeWidth={2.4} />
           )}
         </span>
-        <span className="min-w-0 flex-1 pr-1 font-semibold leading-snug">{message}</span>
-        {children}
+        <span className="min-w-0 flex-1 font-semibold leading-snug">{message}</span>
+        {children ? <div className="flex items-center gap-3">{children}</div> : null}
       </div>
     </div>
   );
