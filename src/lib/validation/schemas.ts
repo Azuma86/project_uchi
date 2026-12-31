@@ -186,6 +186,13 @@ export const recurringIdSchema = z.object({
   recurringId: idSchema,
 });
 
+/** 「今月はなし」 */
+export const recurringMonthSchema = z.object({
+  familyId: idSchema,
+  recurringId: idSchema,
+  month: monthKeySchema,
+});
+
 // ---------------------------------------------------------------------------
 // 精算
 // ---------------------------------------------------------------------------

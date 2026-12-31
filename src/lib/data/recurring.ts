@@ -327,6 +327,25 @@ export async function recordRecurringMonth(params: {
   return txRef.id;
 }
 
+/** 「今月はなし」: 支出を作らずに、その月の分を済んだことにする。翌月はまた入力を促す。 */
+export async function skipRecurringMonth(params: {
+  familyId: string;
+  userId: string;
+  recurringId: string;
+  month: string;
+  todayKey: string;
+}): Promise<void> {
+  await getDb().runTransaction(async (tx) => {
+    await advancePendingMonth(tx, params);
+  });
+  logger.info('固定費のその月の分を「なし」にしました', {
+    userId: params.userId,
+    familyId: params.familyId,
+    action: 'recurring.skip',
+    recurringId: params.recurringId,
+  });
+}
+
 /**
  * 未記録のいちばん古い月が month であることを確かめて、lastPostedMonth をそこまで進める。
  * 相手が先に入力していたら (画面が古かったら) conflict にして、二重の記録や月の飛ばしを防ぐ。

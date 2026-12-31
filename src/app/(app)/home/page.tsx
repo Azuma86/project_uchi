@@ -34,6 +34,7 @@ import {
 import { MemberDot } from '@/components/ui/member-dot';
 import { Yen } from '@/components/ui/yen';
 import { BurdenBar } from '@/features/money/burden-bar';
+import { SkipMonthButton } from '@/features/fixed-costs/skip-month-button';
 import { TransactionRow } from '@/features/transactions/transaction-row';
 import { InviteCodeCard } from '@/features/family/settings-forms';
 import { cn } from '@/lib/cn';
@@ -83,7 +84,7 @@ export default async function HomePage() {
   });
 
   // 金額を入力してもらう固定費 (毎回金額が変わるもの、支払う人が抜けたもの)。
-  // 何か月分かたまっていても、古い月から 1 つずつ出す (入力すると次の月が出る)
+  // 何か月分かたまっていても、古い月から 1 つずつ出す (入力するか「なし」にすると次の月が出る)
   const pendingInputs = recurring.flatMap((item) => {
     if (item.amount !== null && household.memberIds.includes(item.paidBy)) return [];
     const month = pendingMonths(item, todayKey)[0];
@@ -224,6 +225,13 @@ export default async function HomePage() {
                           {shortMonthLabel(month)}分
                         </span>
                       </span>
+                      <SkipMonthButton
+                        familyId={session.familyId}
+                        recurringId={item.id}
+                        name={item.name}
+                        month={month}
+                        isThisMonth={month === monthKey}
+                      />
                       {/* 行のどこを押しても入力画面が開くよう、リンクの押せる範囲を行全体に広げる */}
                       <ButtonLink
                         href={`/add?recurring=${item.id}&month=${month}`}

@@ -28,6 +28,7 @@ import {
   listRecurring,
   postDueRecurring,
   recordRecurringMonth,
+  skipRecurringMonth,
   updateRecurring,
 } from '@/lib/data/recurring';
 import { pendingMonths } from '@/lib/money/recurring';
@@ -549,6 +550,21 @@ describe('固定費の自動記録', () => {
     ]);
     expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(await listMonthTransactions({ familyId, yearMonth: '2026-11' })).toHaveLength(1);
+  });
+
+  it('「今月はなし」にすると支出を作らずに済み、翌月はまた入力を促す', async () => {
+    const { familyId, recurringId, record, pending } = await setupPower();
+    const skip = (month: string, todayKey: string) =>
+      skipRecurringMonth({ familyId, userId: ME, recurringId, month, todayKey });
+
+    await skip('2026-11', '2026-11-06');
+    expect(await pending('2026-11-30')).toEqual([]);
+    expect(await listMonthTransactions({ familyId, yearMonth: '2026-11' })).toEqual([]);
+    expect(await pending('2026-12-05')).toEqual(['2026-12']);
+
+    // 相手が先に入力していたら、なしにできない
+    await record(PARTNER, '2026-12', '2026-12-06');
+    await expect(skip('2026-12', '2026-12-06')).rejects.toMatchObject({ code: 'conflict' });
   });
 
   it('引き落とし日を過ぎてから登録した場合、「今月分も記録する」を選んだときだけ記録する', async () => {
