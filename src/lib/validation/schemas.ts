@@ -101,8 +101,8 @@ export type TransactionFormInput = z.infer<typeof transactionFormSchema>;
 export const createTransactionSchema = z.object({
   familyId: idSchema,
   transaction: transactionFormSchema,
-  /** 固定費の「入力待ち」から記録したときの固定費 ID */
-  recurringId: idSchema.nullable().optional().default(null),
+  /** 固定費の「入力待ち」から記録したときの、固定費と「どの月の分か」 */
+  recurring: z.object({ id: idSchema, month: monthKeySchema }).nullable().optional().default(null),
 });
 
 export const updateTransactionSchema = z.object({
@@ -184,6 +184,13 @@ export const updateRecurringSchema = z.object({
 export const recurringIdSchema = z.object({
   familyId: idSchema,
   recurringId: idSchema,
+});
+
+/** 「今月はなし」 */
+export const recurringMonthSchema = z.object({
+  familyId: idSchema,
+  recurringId: idSchema,
+  month: monthKeySchema,
 });
 
 // ---------------------------------------------------------------------------

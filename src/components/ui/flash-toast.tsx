@@ -19,6 +19,8 @@ const MESSAGES: Record<string, { message: string; actionHref?: string; actionLab
   deleted: { message: '記録を削除しました' },
   'fixed-saved': { message: '固定費を保存しました' },
   'fixed-deleted': { message: '固定費を削除しました' },
+  'recurring-skipped': { message: 'この月の分は「なし」にしました' },
+  'recurring-already': { message: 'この月の分はもう済んでいます' },
   'me-saved': {
     message: '記録しました（自分だけ）',
     actionHref: '/add?scope=me',

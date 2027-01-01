@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { requireSession } from '@/lib/auth/session';
 import { getHousehold } from '@/lib/data/household';
 import { listRecurring } from '@/lib/data/recurring';
-import { annualAmount, isDueToday } from '@/lib/money/recurring';
+import { annualAmount, pendingMonths } from '@/lib/money/recurring';
 import { todayJstDayKey } from '@/lib/datetime';
 import { findMember, toMemberViews, type MemberView } from '@/lib/members';
 import type { RecurringItem } from '@/lib/types';
@@ -127,7 +127,7 @@ function FixedCostList({
     <ul className="divide-y divide-line/70">
       {items.map((item) => {
         const payer = findMember(members, item.paidBy);
-        const needsInput = item.amount === null && isDueToday(item, todayKey);
+        const needsInput = item.amount === null && pendingMonths(item, todayKey).length > 0;
         return (
           <li key={item.id}>
             <Link

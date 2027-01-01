@@ -11,12 +11,14 @@ import {
   getTransaction,
   updateTransaction,
 } from '@/lib/data/transactions';
+import { recordRecurringMonth } from '@/lib/data/recurring';
 import {
   createTransactionSchema,
   transactionIdSchema,
   updateTransactionSchema,
 } from '@/lib/validation/schemas';
 import { field, toFormState, type FormState } from '@/lib/actions';
+import { todayJstDayKey } from '@/lib/datetime';
 import { formatYen, parseYenInput } from '@/lib/format';
 import { canTreat } from '@/lib/permissions';
 import { forbidden, notFound } from '@/lib/errors';
@@ -69,10 +71,11 @@ export async function createTransactionAction(
   formData: FormData,
 ): Promise<FormState> {
   try {
+    const recurringId = field(formData, 'recurringId');
     const parsed = createTransactionSchema.safeParse({
       familyId: field(formData, 'familyId'),
       transaction: readTransactionForm(formData),
-      recurringId: field(formData, 'recurringId') || null,
+      recurring: recurringId ? { id: recurringId, month: field(formData, 'recurringMonth') } : null,
     });
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? '入力内容を確認してください。' };
@@ -80,16 +83,20 @@ export async function createTransactionAction(
 
     const session = await requireFamilyAccess(parsed.data.familyId);
     const household = await getHousehold(session.familyId);
-    const input = parsed.data.transaction;
+    const { transaction: input, recurring } = parsed.data;
     await verifyReceipt(session.familyId, input.receiptStoragePath);
 
-    await createTransaction({
-      familyId: session.familyId,
-      userId: session.userId,
-      input,
-      context: household,
-      recurringId: parsed.data.recurringId,
-    });
+    const base = { familyId: session.familyId, userId: session.userId, input, context: household };
+    if (recurring) {
+      await recordRecurringMonth({
+        ...base,
+        recurringId: recurring.id,
+        month: recurring.month,
+        todayKey: todayJstDayKey(),
+      });
+    } else {
+      await createTransaction(base);
+    }
 
     const partner = household.members.find((member) => member.userId !== session.userId);
     if (partner) {

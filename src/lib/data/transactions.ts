@@ -1,7 +1,7 @@
 import 'server-only';
 import { FieldValue, Timestamp, type DocumentData } from 'firebase-admin/firestore';
 import { getDb } from '@/lib/firebase/admin';
-import { recurringDoc, transactionDoc, transactionsCol } from '@/lib/data/paths';
+import { transactionDoc, transactionsCol } from '@/lib/data/paths';
 import { num, str, strOrNull, tsToIso } from '@/lib/firebase/converters';
 import { invalidInput, notFound } from '@/lib/errors';
 import { jstInputToUtc, jstMonthKey } from '@/lib/datetime';
@@ -187,45 +187,24 @@ export async function listOpenTransactions(familyId: string): Promise<Transactio
   return sortNewestFirst(snap.docs.map((doc) => toTransaction(doc.id, familyId, doc.data())));
 }
 
-/**
- * 記録を作る。
- * 固定費の「入力待ち」から記録した場合は、同じ transaction の中で固定費の
- * lastPostedMonth を進め、同じ月の分が二重に記録されないようにする。
- */
+/** 記録を作る。固定費の「入力待ち」からの記録は recurring.ts の recordRecurringMonth を使う。 */
 export async function createTransaction(params: {
   familyId: string;
   userId: string;
   input: TransactionInput;
   context: ShareContext;
-  recurringId?: string | null;
 }): Promise<string> {
-  const db = getDb();
   const fields = buildTransactionFields(params.input, params.context);
   const ref = transactionsCol(params.familyId).doc();
   const now = FieldValue.serverTimestamp();
-  const document = {
+  await ref.create({
     ...fields,
     familyId: params.familyId,
-    recurringId: params.recurringId ?? null,
+    recurringId: null,
     createdBy: params.userId,
     createdAt: now,
     updatedAt: now,
-  };
-
-  if (params.recurringId) {
-    const recurringRef = recurringDoc(params.familyId, params.recurringId);
-    await db.runTransaction(async (tx) => {
-      const recurringSnap = await tx.get(recurringRef);
-      if (!recurringSnap.exists) throw notFound('固定費が見つかりません。');
-      const lastPosted = strOrNull(recurringSnap.data()?.lastPostedMonth);
-      tx.create(ref, document);
-      if (!lastPosted || lastPosted < fields.yearMonth) {
-        tx.update(recurringRef, { lastPostedMonth: fields.yearMonth, updatedAt: now });
-      }
-    });
-  } else {
-    await ref.create(document);
-  }
+  });
 
   logger.info('支出を記録しました', {
     userId: params.userId,

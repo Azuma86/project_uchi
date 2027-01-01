@@ -8,8 +8,14 @@ import { listRecurring, postDueRecurring } from '@/lib/data/recurring';
 import { listMonthTransactions, listOpenTransactions } from '@/lib/data/transactions';
 import { computeNetBalance, summarizeMonth } from '@/lib/money/balance';
 import { buildMyMonth } from '@/lib/money/my-month';
-import { isDueToday, upcomingPayments } from '@/lib/money/recurring';
-import { currentJstMonthKey, jstInputToUtc, relativeDayLabel, todayJstDayKey } from '@/lib/datetime';
+import { pendingMonths, upcomingPayments } from '@/lib/money/recurring';
+import {
+  currentJstMonthKey,
+  jstInputToUtc,
+  relativeDayLabel,
+  shortMonthLabel,
+  todayJstDayKey,
+} from '@/lib/datetime';
 import { findMember, toMemberViews, type MemberView } from '@/lib/members';
 import { AppHeader } from '@/components/nav/app-header';
 import { Card, EmptyState, PageMain, SectionHeader } from '@/components/ui/card';
@@ -28,6 +34,7 @@ import {
 import { MemberDot } from '@/components/ui/member-dot';
 import { Yen } from '@/components/ui/yen';
 import { BurdenBar } from '@/features/money/burden-bar';
+import { SkipMonthButton } from '@/features/fixed-costs/skip-month-button';
 import { TransactionRow } from '@/features/transactions/transaction-row';
 import { InviteCodeCard } from '@/features/family/settings-forms';
 import { cn } from '@/lib/cn';
@@ -76,12 +83,13 @@ export default async function HomePage() {
     userId: session.userId,
   });
 
-  // 金額を入力してもらう固定費 (毎回金額が変わるもの、支払う人が抜けたもの)
-  const pendingInputs = recurring.filter(
-    (item) =>
-      isDueToday(item, todayKey) &&
-      (item.amount === null || !household.memberIds.includes(item.paidBy)),
-  );
+  // 金額を入力してもらう固定費 (毎回金額が変わるもの、支払う人が抜けたもの)。
+  // 何か月分かたまっていても、古い月から 1 つずつ出す (入力するか「なし」にすると次の月が出る)
+  const pendingInputs = recurring.flatMap((item) => {
+    if (item.amount !== null && household.memberIds.includes(item.paidBy)) return [];
+    const month = pendingMonths(item, todayKey)[0];
+    return month ? [{ item, month }] : [];
+  });
   const upcoming = upcomingPayments(recurring, todayKey, 7);
 
   const setup = {
@@ -203,24 +211,40 @@ export default async function HomePage() {
               />
               <Card className="overflow-hidden">
                 <ul className="divide-y divide-line/70">
-                  {pendingInputs.map((item) => (
-                    <li key={item.id}>
-                      <Link
-                        href={`/add?recurring=${item.id}`}
-                        className="flex min-h-[64px] items-center gap-3 px-4 py-2 transition-colors hover:bg-surface-muted/60"
-                      >
-                        <CategoryIcon categoryId={item.categoryId} size="sm" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[15px] font-semibold text-ink">
-                            {item.name}
-                          </span>
-                          <span className="block text-xs text-ink-faint">金額がまだ入っていません</span>
-                        </span>
-                        <span className="flex items-center gap-0.5 rounded-full bg-brand-soft px-3 py-1.5 text-sm font-bold text-brand-dark">
-                          入力する
-                          <ChevronRightIcon size={14} />
-                        </span>
-                      </Link>
+                  {pendingInputs.map(({ item, month }) => (
+                    <li
+                      key={`${item.id}-${month}`}
+                      className="relative flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/60"
+                    >
+                      <CategoryIcon categoryId={item.categoryId} size="sm" />
+                      {/* 名前が切れて違う固定費を「なし」にしないよう、名前だけで 1 段使う */}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[15px] font-semibold text-ink">{item.name}</p>
+                        <div className="flex items-center gap-1">
+                          <p className="flex-1 text-xs text-ink-faint">{shortMonthLabel(month)}分</p>
+                          <SkipMonthButton
+                            familyId={session.familyId}
+                            recurringId={item.id}
+                            name={item.name}
+                            month={month}
+                            isThisMonth={month === monthKey}
+                          />
+                          {/*
+                            行のどこを押しても入力画面が開くよう、リンクの押せる範囲を行全体に広げる。
+                            押したときに縮む pressable (ButtonLink) は使わない
+                            (transform が付いた瞬間に ::after の基準がボタン自身になり、押せる範囲が縮む)
+                          */}
+                          <Link
+                            href={`/add?recurring=${item.id}&month=${month}`}
+                            className="after:absolute after:inset-0 after:content-['']"
+                          >
+                            <span className="flex items-center gap-0.5 rounded-full bg-brand-soft px-3 py-1.5 text-sm font-bold text-brand-dark">
+                              入力する
+                              <ChevronRightIcon size={14} />
+                            </span>
+                          </Link>
+                        </div>
+                      </div>
                     </li>
                   ))}
                 </ul>
