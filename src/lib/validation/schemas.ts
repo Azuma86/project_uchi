@@ -100,11 +100,11 @@ export const transactionFormSchema = z.object({
 });
 export type TransactionFormInput = z.infer<typeof transactionFormSchema>;
 
-export const createTransactionSchema = z.object({
+/** 固定費の「入力待ち」からの記録。どの固定費の、どの月の分か */
+export const recordRecurringSchema = z.object({
   familyId: idSchema,
   transaction: transactionFormSchema,
-  /** 固定費の「入力待ち」から記録したときの、固定費と「どの月の分か」 */
-  recurring: z.object({ id: idSchema, month: monthKeySchema }).nullable().optional().default(null),
+  recurring: z.object({ id: idSchema, month: monthKeySchema }),
 });
 
 export const updateTransactionSchema = z.object({
@@ -143,10 +143,6 @@ export const personalExpenseFormSchema = z.object({
   memo: trimmed(100).optional().default(''),
 });
 
-export const createPersonalExpenseSchema = z.object({
-  expense: personalExpenseFormSchema,
-});
-
 export const updatePersonalExpenseSchema = z.object({
   expenseId: idSchema,
   expense: personalExpenseFormSchema,
@@ -154,6 +150,17 @@ export const updatePersonalExpenseSchema = z.object({
 
 export const personalExpenseIdSchema = z.object({
   expenseId: idSchema,
+});
+
+/** 記録画面が端末で作る ID (UUID)。送り直しても 2 件にならないよう、ドキュメント ID に使う */
+const entryIdSchema = z.uuid('IDの形式が正しくありません。');
+
+/** 新しい記録 (src/lib/offline/outbox.ts の OfflineEntry)。/api/entries で受け取る */
+export const offlineEntrySchema = transactionFormSchema.extend({
+  id: entryIdSchema,
+  userId: idSchema,
+  familyId: idSchema,
+  scope: z.enum(['pair', 'me']),
 });
 
 // ---------------------------------------------------------------------------

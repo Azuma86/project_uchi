@@ -4,6 +4,7 @@ import { getHousehold } from '@/lib/data/household';
 import { toMemberViews } from '@/lib/members';
 import { BottomNav } from '@/components/nav/bottom-nav';
 import { Sidebar } from '@/components/nav/sidebar';
+import { OfflineSync } from '@/features/offline/offline-sync';
 import { FlashToast } from '@/components/ui/flash-toast';
 import { SessionProvider } from '@/components/providers/session-provider';
 import { RuntimeConfigProvider } from '@/components/providers/firebase-provider';
@@ -37,6 +38,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <BottomNav />
           </div>
         </div>
+        <OfflineSync
+          profile={{
+            userId: session.userId,
+            familyId: session.familyId,
+            members,
+            rules: household.rules,
+            visibleCategoryIds: household.visibleCategoryIds,
+          }}
+        />
         {/* 保存・削除のあとのお知らせ (?done=...)。useSearchParams を使うので Suspense で包む */}
         <Suspense fallback={null}>
           <FlashToast />

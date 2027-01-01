@@ -1,6 +1,7 @@
 import 'server-only';
 import { FieldValue, Timestamp, type DocumentData } from 'firebase-admin/firestore';
 import { getDb } from '@/lib/firebase/admin';
+import { createOnce } from '@/lib/data/create-once';
 import { personalExpenseDoc, personalExpensesCol } from '@/lib/data/paths';
 import { num, str, tsToIso } from '@/lib/firebase/converters';
 import { notFound } from '@/lib/errors';
@@ -79,10 +80,18 @@ export async function listMonthPersonalExpenses(params: {
 export async function createPersonalExpense(params: {
   userId: string;
   input: PersonalExpenseInput;
+  /** 端末で作った ID (UUID)。前に届いていた記録をもう一度送っても 2 件にしない */
+  id?: string | null;
 }): Promise<string> {
-  const ref = personalExpensesCol(params.userId).doc();
+  const col = personalExpensesCol(params.userId);
+  const ref = params.id ? col.doc(params.id) : col.doc();
   const now = FieldValue.serverTimestamp();
-  await ref.create({ ...buildFields(params.input), createdAt: now, updatedAt: now });
+  const created = await createOnce(ref, null, {
+    ...buildFields(params.input),
+    createdAt: now,
+    updatedAt: now,
+  });
+  if (!created) return ref.id;
   logger.info('自分だけの支出を記録しました', {
     userId: params.userId,
     action: 'personal.create',

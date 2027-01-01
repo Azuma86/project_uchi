@@ -40,6 +40,7 @@ export default async function EditPersonalExpensePage({
       <PageMain size="narrow" flushBottom>
         <QuickEntry
           familyId={session.familyId}
+          userId={session.userId}
           members={toMemberViews(household.members, session.userId)}
           rules={household.rules}
           visibleCategoryIds={household.visibleCategoryIds}

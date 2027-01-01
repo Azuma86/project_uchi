@@ -2,6 +2,7 @@ import 'server-only';
 import { FieldValue, Timestamp, type DocumentData } from 'firebase-admin/firestore';
 import { getDb } from '@/lib/firebase/admin';
 import { transactionDoc, transactionsCol } from '@/lib/data/paths';
+import { createOnce } from '@/lib/data/create-once';
 import { bool, num, str, strList, strOrNull, tsToIso } from '@/lib/firebase/converters';
 import { invalidInput, notFound } from '@/lib/errors';
 import { jstInputToUtc, jstMonthKey } from '@/lib/datetime';
@@ -204,16 +205,26 @@ export async function listOpenTransactions(familyId: string): Promise<Transactio
 }
 
 /** 記録を作る。固定費の「入力待ち」からの記録は recurring.ts の recordRecurringMonth を使う。 */
-export async function createTransaction(params: {
+export async function createTransaction(
+  params: Parameters<typeof createTransactionOnce>[0],
+): Promise<string> {
+  return (await createTransactionOnce(params)).id;
+}
+
+/** createTransaction と同じ。前に届いていた記録の送り直しだったか (created: false) も返す */
+export async function createTransactionOnce(params: {
   familyId: string;
   userId: string;
   input: TransactionInput;
   context: ShareContext;
-}): Promise<string> {
+  /** 端末で作った ID (UUID)。前に届いていた記録をもう一度送っても 2 件にしない */
+  id?: string | null;
+}): Promise<{ id: string; created: boolean }> {
   const fields = buildTransactionFields(params.input, params.context);
-  const ref = transactionsCol(params.familyId).doc();
+  const col = transactionsCol(params.familyId);
+  const ref = params.id ? col.doc(params.id) : col.doc();
   const now = FieldValue.serverTimestamp();
-  await ref.create({
+  const created = await createOnce(ref, params.userId, {
     ...fields,
     familyId: params.familyId,
     recurringId: null,
@@ -221,6 +232,7 @@ export async function createTransaction(params: {
     createdAt: now,
     updatedAt: now,
   });
+  if (!created) return { id: ref.id, created };
 
   logger.info('支出を記録しました', {
     userId: params.userId,
@@ -229,7 +241,7 @@ export async function createTransaction(params: {
     transactionId: ref.id,
     // 金額・店名はログに出さない
   });
-  return ref.id;
+  return { id: ref.id, created };
 }
 
 /**

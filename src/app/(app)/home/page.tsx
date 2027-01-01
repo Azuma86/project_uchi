@@ -36,6 +36,7 @@ import {
 import { MemberDot } from '@/components/ui/member-dot';
 import { Yen } from '@/components/ui/yen';
 import { BurdenBar } from '@/features/money/burden-bar';
+import { PendingEntries } from '@/features/offline/pending-entries';
 import { SkipMonthButton } from '@/features/fixed-costs/skip-month-button';
 import { TransactionRow } from '@/features/transactions/transaction-row';
 import { InviteCodeCard } from '@/features/family/settings-forms';
@@ -116,6 +117,8 @@ export default async function HomePage() {
       <PageMain>
 
         <div className="flex flex-col gap-6">
+          <PendingEntries userId={session.userId} members={members} />
+
           {!setupDone ? (
             <Card>
               <div className="flex items-center gap-3 px-4 pb-1 pt-4">

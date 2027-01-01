@@ -74,7 +74,7 @@ POST /api/auth/session ─────────▶ Admin SDK が idToken を�
 
 - Cookie に `SameSite=Lax` を付け、他サイトからの POST に Cookie が乗らないようにしています
 - Server Actions は Next.js が Origin ヘッダを検証します
-- `/api/auth/session` は Origin を明示的に検証しています
+- `/api/auth/session` と `/api/entries` は Origin を明示的に検証しています (`src/lib/http/same-origin.ts`)
 
 ## LINE ログインを将来足せるようにする
 
