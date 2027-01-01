@@ -8,6 +8,14 @@ import {
 } from '@/features/personal/actions';
 import { ReceiptUploader } from '@/features/transactions/receipt-uploader';
 import { emptyFormState } from '@/lib/form-state';
+import {
+  amountEntryFrom,
+  EMPTY_AMOUNT,
+  formatAmountExpression,
+  pressAmountKey,
+  totalOf,
+  type AmountKey,
+} from '@/lib/money/amount-entry';
 import { computeShares, resolveCategoryRule } from '@/lib/money/shares';
 import { addDaysToDayKey } from '@/lib/datetime';
 import { formatYen } from '@/lib/format';
@@ -26,6 +34,7 @@ import {
   ChevronDownIcon,
   CloseIcon,
   LockIcon,
+  PlusIcon,
   SwapIcon,
 } from '@/components/ui/icons';
 import { MemberDot, SplitDot } from '@/components/ui/member-dot';
@@ -66,8 +75,23 @@ export type QuickEntryInitial = {
   receiptUrl: string | null;
 };
 
-const MAX_DIGITS = 8;
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'back'] as const;
+/** テンキーの並び (4 列)。右端の「1 文字消す」と「＋」は 2 段分の高さ、0 は 2 列分の幅にする */
+const KEYS: readonly { key: AmountKey; className?: string }[] = [
+  { key: '1' },
+  { key: '2' },
+  { key: '3' },
+  { key: 'back', className: 'row-span-2' },
+  { key: '4' },
+  { key: '5' },
+  { key: '6' },
+  { key: '7' },
+  { key: '8' },
+  { key: '9' },
+  { key: '+', className: 'row-span-2' },
+  { key: '00' },
+  { key: '0', className: 'col-span-2' },
+];
+const KEY_LABEL: Partial<Record<AmountKey, string>> = { back: '1文字消す', '+': '足す' };
 
 const BURDEN_OPTIONS: { value: BurdenMode; label: string }[] = [
   { value: 'rule', label: '担当のルールどおり' },
@@ -75,12 +99,6 @@ const BURDEN_OPTIONS: { value: BurdenMode; label: string }[] = [
   { value: 'other', label: '払っていない方が持つ' },
   { value: 'split', label: '今回は折半' },
 ];
-
-function appendDigits(current: string, key: string): string {
-  if (key === 'back') return current.slice(0, -1);
-  const next = (current + key).replace(/^0+/, '');
-  return next.length > MAX_DIGITS ? current : next;
-}
 
 export function QuickEntry({
   familyId,
@@ -126,7 +144,7 @@ export function QuickEntry({
   const action = isMe ? meAction : pairAction;
   const pending = pairPending || mePending;
 
-  const [digits, setDigits] = useState(initial.amount ? String(initial.amount) : '');
+  const [amountEntry, setAmountEntry] = useState(() => amountEntryFrom(initial.amount));
   const [categoryId, setCategoryId] = useState<CategoryId | null>(initial.categoryId);
   const [paidBy, setPaidBy] = useState(initial.paidBy);
   const [date, setDate] = useState(initial.date);
@@ -140,22 +158,23 @@ export function QuickEntry({
     [visibleCategoryIds, initial.categoryId],
   );
 
-  const amount = digits ? Number(digits) : 0;
+  const amount = totalOf(amountEntry);
+  const expression = formatAmountExpression(amountEntry);
   const memberIds = useMemo(() => members.map((m) => m.userId), [members]);
   const partner = findPartner(members);
   const yesterdayKey = addDaysToDayKey(todayKey, -1);
 
-  // PC では数字キーとバックスペースでも金額を入力できるようにする
+  // PC では数字キー・「+」・バックスペースでも金額を入力できるようにする
   // (メモ欄などに入力中のときは横取りしない)
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (/^[0-9]$/.test(event.key)) {
-        setDigits((current) => appendDigits(current, event.key));
+      if (/^[0-9+]$/.test(event.key)) {
+        setAmountEntry((current) => pressAmountKey(current, event.key as AmountKey));
       } else if (event.key === 'Backspace') {
-        setDigits((current) => appendDigits(current, 'back'));
+        setAmountEntry((current) => pressAmountKey(current, 'back'));
       }
     }
     window.addEventListener('keydown', onKeyDown);
@@ -219,7 +238,7 @@ export function QuickEntry({
           <input type="hidden" name="recurringMonth" value={recurring.month} />
         </>
       ) : null}
-      <input type="hidden" name="amount" value={digits} />
+      <input type="hidden" name="amount" value={amount > 0 ? amount : ''} />
       <input type="hidden" name="categoryId" value={categoryId ?? ''} />
       <input type="hidden" name="paidBy" value={paidBy} />
       <input type="hidden" name="burdenMode" value={burdenMode} />
@@ -266,20 +285,30 @@ export function QuickEntry({
             })}
           </div>
         ) : null}
-        <div className="relative flex min-h-[48px] items-center justify-center" aria-live="polite">
+        <div
+          className="relative flex min-h-[48px] flex-col items-center justify-center gap-1"
+          aria-live="polite"
+        >
+          {/* 足し算の途中は、式の分だけ合計を小さくして高さを変えない */}
+          {expression ? (
+            <span className="tabular max-w-[70%] truncate text-[13px] font-semibold leading-none text-ink-soft">
+              {expression}
+            </span>
+          ) : null}
           <Yen
             value={amount}
             className={cn(
-              'text-[42px] font-extrabold leading-none tracking-tight transition-colors',
+              'font-extrabold leading-none tracking-tight transition-colors',
+              expression ? 'text-[31px]' : 'text-[42px]',
               amount > 0 ? 'text-ink' : 'text-ink-faint',
             )}
           />
-          {digits ? (
+          {amount > 0 ? (
             <button
               type="button"
-              onClick={() => setDigits('')}
+              onClick={() => setAmountEntry(EMPTY_AMOUNT)}
               aria-label="金額を消す"
-              className="pressable absolute right-0 flex h-10 w-10 items-center justify-center rounded-full text-ink-faint hover:bg-surface-muted"
+              className="pressable absolute right-0 top-1/2 -mt-5 flex h-10 w-10 items-center justify-center rounded-full text-ink-faint hover:bg-surface-muted"
             >
               <CloseIcon size={18} />
             </button>
@@ -368,21 +397,28 @@ export function QuickEntry({
       </fieldset>
 
       {/* テンキー */}
-      <div className="grid grid-cols-3 gap-2" role="group" aria-label="金額の入力">
-        {KEYS.map((key) => (
+      <div className="grid grid-cols-4 gap-2" role="group" aria-label="金額の入力">
+        {KEYS.map(({ key, className }) => (
           <button
             key={key}
             type="button"
-            onClick={() => setDigits((current) => appendDigits(current, key))}
-            aria-label={key === 'back' ? '1文字消す' : key}
+            onClick={() => setAmountEntry((current) => pressAmountKey(current, key))}
+            aria-label={KEY_LABEL[key] ?? key}
             className={cn(
               'pressable tabular flex min-h-[44px] items-center justify-center rounded-2xl text-[22px] font-semibold',
-              key === 'back'
+              KEY_LABEL[key]
                 ? 'bg-surface-muted text-ink-soft active:bg-line'
                 : 'border border-line/60 bg-surface text-ink shadow-card active:bg-surface-muted',
+              className,
             )}
           >
-            {key === 'back' ? <BackspaceIcon size={24} /> : key}
+            {key === 'back' ? (
+              <BackspaceIcon size={24} />
+            ) : key === '+' ? (
+              <PlusIcon size={24} />
+            ) : (
+              key
+            )}
           </button>
         ))}
       </div>

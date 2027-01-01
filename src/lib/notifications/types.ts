@@ -8,6 +8,7 @@
 
 export type NotificationType =
   | 'transaction.created' // パートナーが記録した -> もう一方へ
+  | 'transaction.commented' // 記録にひとことを書いた -> もう一方へ
   | 'settlement.created' // 精算した -> もう一方へ
   | 'settlement.undone' // 精算を取り消した -> もう一方へ
   | 'recurring.amount_needed' // 金額が毎回変わる固定費の入力依頼 (フェーズ 2)

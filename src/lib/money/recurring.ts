@@ -1,6 +1,7 @@
 import {
   addDaysToDayKey,
   daysInMonthKey,
+  isValidMonthKey,
   jstMonthKey,
   monthKeyOfDayKey,
   shiftMonthKey,
@@ -64,6 +65,23 @@ export function pendingMonths(
     if (due && due <= todayKey) months.push(monthKey);
   }
   return months;
+}
+
+/** 自動・手入力のどちらで記録しても同じ ID になるので、1 か月分は 1 件しか作れない */
+export function recurringTransactionId(recurringId: string, monthKey: string): string {
+  return `rec_${recurringId}_${monthKey}`;
+}
+
+/** 固定費から作られた記録の ID から「どの月の分か」を取り出す。固定費の記録でなければ null */
+export function recurringMonthOfTransactionId(
+  transactionId: string,
+  recurringId: string | null,
+): string | null {
+  if (!recurringId) return null;
+  const month = transactionId.slice(-7);
+  return isValidMonthKey(month) && transactionId === recurringTransactionId(recurringId, month)
+    ? month
+    : null;
 }
 
 export type UpcomingPayment<T> = { item: T; dueDate: string };

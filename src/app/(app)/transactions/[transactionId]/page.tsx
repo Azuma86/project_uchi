@@ -18,6 +18,7 @@ import { CategoryIcon } from '@/components/ui/category-icon';
 import { RepeatIcon, SwapIcon } from '@/components/ui/icons';
 import { Yen } from '@/components/ui/yen';
 import { MemberDot } from '@/components/ui/member-dot';
+import { Comments } from '@/features/transactions/comments';
 import { TransactionActions } from '@/features/transactions/transaction-actions';
 import { cn } from '@/lib/cn';
 
@@ -153,6 +154,18 @@ export default async function TransactionDetailPage({
               ) : null}
             </Card>
           </section>
+
+          {/* ひとこと (ひとりのときは、過去のやり取りがあるときだけ) */}
+          {members.length > 1 || transaction.comments.length > 0 ? (
+            <Comments
+              familyId={session.familyId}
+              transactionId={transaction.id}
+              comments={transaction.comments}
+              members={members}
+              selfId={session.userId}
+              unread={transaction.commentUnreadBy.includes(session.userId)}
+            />
+          ) : null}
 
           {/* そのほかの情報 */}
           <Card as="div" className="px-4">

@@ -2,7 +2,7 @@ import 'server-only';
 import { FieldValue, Timestamp, type DocumentData } from 'firebase-admin/firestore';
 import { getDb } from '@/lib/firebase/admin';
 import { transactionDoc, transactionsCol } from '@/lib/data/paths';
-import { num, str, strOrNull, tsToIso } from '@/lib/firebase/converters';
+import { bool, num, str, strList, strOrNull, tsToIso } from '@/lib/firebase/converters';
 import { invalidInput, notFound } from '@/lib/errors';
 import { jstInputToUtc, jstMonthKey } from '@/lib/datetime';
 import { computeShares, settleStatusFor } from '@/lib/money/shares';
@@ -18,6 +18,7 @@ import {
   type CategoryRules,
   type SettleStatus,
   type Transaction,
+  type TransactionComment,
 } from '@/lib/types';
 
 /**
@@ -60,6 +61,19 @@ function parseShares(value: unknown): Record<string, number> {
   return result;
 }
 
+function parseComments(value: unknown): TransactionComment[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((entry: DocumentData) => ({
+      id: str(entry?.id),
+      userId: str(entry?.userId),
+      text: str(entry?.text),
+      createdAt: tsToIso(entry?.createdAt),
+      read: bool(entry?.read),
+    }))
+    .filter((comment) => comment.id && comment.text);
+}
+
 export function toTransaction(id: string, familyId: string, data: DocumentData): Transaction {
   return {
     id,
@@ -83,6 +97,8 @@ export function toTransaction(id: string, familyId: string, data: DocumentData):
     settlementId: strOrNull(data.settlementId),
     recurringId: strOrNull(data.recurringId),
     receiptStoragePath: strOrNull(data.receiptStoragePath),
+    comments: parseComments(data.comments),
+    commentUnreadBy: strList(data.commentUnreadBy),
     createdBy: str(data.createdBy),
     createdAt: tsToIso(data.createdAt),
     updatedAt: tsToIso(data.updatedAt),
@@ -127,7 +143,7 @@ export function buildTransactionFields(input: TransactionInput, context: ShareCo
 }
 
 /** 新しい順 (日付 → 記録した時刻) に並べる */
-function sortNewestFirst(list: Transaction[]): Transaction[] {
+export function sortNewestFirst(list: Transaction[]): Transaction[] {
   return list.sort(
     (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
   );
@@ -305,7 +321,7 @@ export async function deleteTransaction(params: {
   if (receipt) await deleteReceiptSafely(params.familyId, receipt);
 }
 
-async function deleteReceiptSafely(familyId: string, storagePath: string): Promise<void> {
+export async function deleteReceiptSafely(familyId: string, storagePath: string): Promise<void> {
   try {
     await deleteObject({ storagePath, familyId });
   } catch (error) {

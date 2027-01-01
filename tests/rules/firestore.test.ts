@@ -184,6 +184,14 @@ describe('ペアのメンバー', () => {
     );
   });
 
+  it('ひとことを直接書き込む・読んだことにすることはできない', async () => {
+    const ref = doc(ctx(PARTNER), 'families', PAIR_A, 'transactions', 'tx1');
+    await assertFails(
+      updateDoc(ref, { comments: [{ id: 'c1', userId: ME, text: 'なりすまし', createdAt: new Date() }] }),
+    );
+    await assertFails(updateDoc(ref, { commentUnreadBy: [] }));
+  });
+
   it('自分で精算済みにすることはできない', async () => {
     await assertFails(
       updateDoc(doc(ctx(PARTNER), 'families', PAIR_A, 'transactions', 'tx1'), {

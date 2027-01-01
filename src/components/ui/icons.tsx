@@ -123,6 +123,12 @@ export const ReceiptIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const CommentIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 4.5c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L4.5 20l1.2-3.6c-1.4-1.3-2.2-3-2.2-4.9 0-3.9 3.8-7 8.5-7z" />
+  </Svg>
+);
+
 export const SwapIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5" />

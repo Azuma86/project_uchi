@@ -12,6 +12,7 @@ import {
   updateTransaction,
 } from '@/lib/data/transactions';
 import { recordRecurringMonth } from '@/lib/data/recurring';
+import { undoCreateTransaction } from '@/lib/data/undo-create';
 import {
   createTransactionSchema,
   transactionIdSchema,
@@ -70,6 +71,7 @@ export async function createTransactionAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  let transactionId = '';
   try {
     const recurringId = field(formData, 'recurringId');
     const parsed = createTransactionSchema.safeParse({
@@ -88,14 +90,14 @@ export async function createTransactionAction(
 
     const base = { familyId: session.familyId, userId: session.userId, input, context: household };
     if (recurring) {
-      await recordRecurringMonth({
+      transactionId = await recordRecurringMonth({
         ...base,
         recurringId: recurring.id,
         month: recurring.month,
         todayKey: todayJstDayKey(),
       });
     } else {
-      await createTransaction(base);
+      transactionId = await createTransaction(base);
     }
 
     const partner = household.members.find((member) => member.userId !== session.userId);
@@ -114,8 +116,33 @@ export async function createTransactionAction(
   }
 
   revalidateMoneyPages();
-  // 続けて記録しやすいよう、ホームに戻って「記録しました」を出す
-  redirect('/home?done=saved');
+  // 続けて記録しやすいよう、ホームに戻って「記録しました」を出す (id は「取り消す」に使う)
+  redirect(`/home?done=saved&id=${transactionId}`);
+}
+
+/** 「記録しました」の「取り消す」。記録する前の状態に戻す。画面は移らず、結果をお知らせに出す。 */
+export async function undoCreateTransactionAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const parsed = transactionIdSchema.safeParse({
+      familyId: field(formData, 'familyId'),
+      transactionId: field(formData, 'id'),
+    });
+    if (!parsed.success) return { error: '入力内容を確認してください。' };
+
+    const session = await requireFamilyAccess(parsed.data.familyId);
+    await undoCreateTransaction({
+      familyId: session.familyId,
+      transactionId: parsed.data.transactionId,
+      userId: session.userId,
+    });
+  } catch (error) {
+    return toFormState(error, { action: 'transaction.undo_create' });
+  }
+  revalidateMoneyPages();
+  return { success: '取り消しました' };
 }
 
 export async function updateTransactionAction(

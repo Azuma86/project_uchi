@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { MAX_COMMENT_LENGTH } from '@/lib/comments';
+import { MAX_YEN_AMOUNT } from '@/lib/constants';
 import { BURDEN_MODES, CATEGORY_IDS, RECURRING_FREQUENCIES } from '@/lib/types';
 import { ALLOWED_STORED_MIME, MAX_BYTES_BY_KIND } from '@/lib/validation/upload';
 import { isValidDayKey, isValidMonthKey } from '@/lib/datetime';
@@ -12,7 +14,7 @@ import { isValidDayKey, isValidMonthKey } from '@/lib/datetime';
  * 不正なデータが Firestore に入る。
  */
 
-const trimmed = (max: number) => z.string().trim().max(max);
+const trimmed = (max: number, message?: string) => z.string().trim().max(max, message);
 
 export const idSchema = z
   .string()
@@ -71,7 +73,7 @@ const yenAmount = z
   .number({ error: '金額を入力してください。' })
   .int('金額は1円単位で入力してください。')
   .min(1, '金額は1円以上で入力してください。')
-  .max(10_000_000, '金額が大きすぎます。');
+  .max(MAX_YEN_AMOUNT, '金額が大きすぎます。');
 
 export const monthKeySchema = z.string().refine(isValidMonthKey, '年月の形式が正しくありません。');
 
@@ -114,6 +116,18 @@ export const updateTransactionSchema = z.object({
 export const transactionIdSchema = z.object({
   familyId: idSchema,
   transactionId: idSchema,
+});
+
+/** 記録へのひとこと */
+export const addCommentSchema = transactionIdSchema.extend({
+  text: trimmed(MAX_COMMENT_LENGTH, `ひとことは${MAX_COMMENT_LENGTH}文字までです。`).min(
+    1,
+    'ひとことを入力してください。',
+  ),
+});
+
+export const commentIdSchema = transactionIdSchema.extend({
+  commentId: idSchema,
 });
 
 // ---------------------------------------------------------------------------
