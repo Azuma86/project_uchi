@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
-import { APP_DESCRIPTION, APP_NAME, APP_THEME_COLOR } from '@/lib/constants';
+import { APP_DESCRIPTION, APP_NAME } from '@/lib/constants';
+import { THEME_SCRIPT } from '@/lib/theme';
 import { ServiceWorkerRegistrar } from '@/components/pwa/service-worker-registrar';
 
 export const metadata: Metadata = {
@@ -34,7 +35,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: APP_THEME_COLOR,
+  // themeColor は書かない (選んだ表示テーマに合わせて THEME_SCRIPT が付ける)
   width: 'device-width',
   initialScale: 1,
   // ピンチズームは許可する (アクセシビリティ)
@@ -53,7 +54,11 @@ export const viewport: Viewport = {
  */
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ja">
+    // data-theme は THEME_SCRIPT が付けるので、サーバーの HTML と違っていてよい
+    <html lang="ja" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-dvh antialiased">
         {children}
         <ServiceWorkerRegistrar />

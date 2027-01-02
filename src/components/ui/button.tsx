@@ -15,14 +15,15 @@ type Size = 'sm' | 'md' | 'lg' | 'cta';
 
 const VARIANT: Record<Variant, string> = {
   primary:
-    'bg-brand text-white shadow-brand hover:bg-brand-dark active:bg-brand-dark disabled:bg-brand/45 disabled:shadow-none',
+    'bg-brand text-on-brand shadow-brand hover:bg-brand-dark active:bg-brand-dark disabled:bg-brand/45 disabled:shadow-none ' +
+    'dark:disabled:bg-brand-soft dark:disabled:text-ink-faint dark:disabled:opacity-100',
   secondary:
     'bg-surface text-ink border border-line shadow-card hover:bg-surface-muted active:bg-surface-muted',
   soft: 'bg-brand-soft text-brand-dark hover:bg-brand-soft/70 active:bg-brand-soft/70',
   ghost: 'bg-transparent text-ink-soft hover:bg-ink/5 active:bg-ink/5',
   danger: 'bg-danger-soft text-danger hover:bg-danger/15 active:bg-danger/15',
   'danger-ghost': 'bg-transparent text-danger hover:bg-danger-soft active:bg-danger-soft',
-  'danger-solid': 'bg-danger text-white hover:bg-danger/90 active:bg-danger/90',
+  'danger-solid': 'bg-danger text-on-danger hover:bg-danger/90 active:bg-danger/90',
 };
 
 const SIZE: Record<Size, string> = {

@@ -4,6 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>オフライン | UCHI+</title>
+    <!-- 表示テーマ。アプリ本体の src/lib/theme.ts と同じ設定を読む -->
+    <script>
+      try {
+        var theme = localStorage.getItem('uchi-plus:theme');
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    </script>
     <style>
       body {
         margin: 0;
@@ -40,6 +50,20 @@
         color: #fff;
         text-decoration: none;
         font-weight: 600;
+      }
+      [data-theme='dark'] {
+        color-scheme: dark;
+      }
+      [data-theme='dark'] body {
+        background: #000;
+        color: #f3f1ec;
+      }
+      [data-theme='dark'] p {
+        color: #bdb8ae;
+      }
+      [data-theme='dark'] a {
+        background: #62b5ee;
+        color: #00213a;
       }
     </style>
   </head>

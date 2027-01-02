@@ -27,5 +27,7 @@ export const MAX_YEN_AMOUNT = 10_000_000;
 
 /** テーマカラー (PWA manifest / ブラウザ UI と揃える) */
 export const APP_THEME_COLOR = '#f6f5f1';
+/** ブラックのときのテーマカラー。globals.css の --color-canvas (data-theme='dark') と同じ値。 */
+export const APP_THEME_COLOR_DARK = '#000000';
 /** ベースカラー = オーシャンブルー。globals.css の --color-brand と同じ値。 */
 export const APP_BRAND_COLOR = '#0b72b5';

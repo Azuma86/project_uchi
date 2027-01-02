@@ -38,7 +38,7 @@ export default function GlobalError({
       <button
         type="button"
         onClick={reset}
-        className="pressable mt-3 inline-flex min-h-[48px] items-center rounded-2xl bg-brand px-6 font-semibold text-white shadow-brand"
+        className="pressable mt-3 inline-flex min-h-[48px] items-center rounded-2xl bg-brand px-6 font-semibold text-on-brand shadow-brand"
       >
         再試行する
       </button>

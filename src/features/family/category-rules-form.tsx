@@ -155,7 +155,7 @@ export function CategoryRulesForm({
                           }}
                           className={cn(
                             'flex min-h-[38px] items-center justify-center gap-1 rounded-lg px-2 text-[13px] font-bold transition-all sm:px-3',
-                            selected ? 'bg-surface text-ink shadow-card' : 'text-ink-faint hover:text-ink-soft',
+                            selected ? 'bg-selected text-ink shadow-card' : 'text-ink-faint hover:text-ink-soft',
                           )}
                         >
                           <span className={cn('flex', !selected && 'opacity-50')}>{option.icon}</span>

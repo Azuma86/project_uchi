@@ -2068,7 +2068,6 @@ UCHI+/
 | **圏外での履歴の表示** | お金の記録は最新であるべき | 圏外でできるのは新しい記録だけ ([ADR 009](docs/adr/009-offline-entry.md)) |
 | **レート制限** | ふたりでは不要 | Cloud Armor / Firebase App Check / Firestore でのカウント |
 | **多言語対応** | 日本語のみ | `next-intl` などを導入 |
-| **ダークモード** | MVP の範囲外 | CSS 変数を `prefers-color-scheme` で切り替え |
 
 ### 将来追加できる機能
 

@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* dark: は端末の設定ではなく、選んだ表示テーマに従う。ふつうは色の変数だけで足り、使うのは例外だけ */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 /*
  * UCHI+ デザイントークン
  *
@@ -14,21 +17,30 @@
 @theme {
   --color-canvas: #f6f5f1;
   --color-surface: #ffffff;
+  /* 手前に重ねる面 (シート) と、切り替えの部品で選択中の面。ライトではどちらも白 */
+  --color-surface-raised: #ffffff;
+  --color-selected: #ffffff;
   --color-surface-muted: #f0eee8;
+  --color-skeleton: #f7f6f2;
   --color-ink: #1f2328;
   --color-ink-soft: #4f5661;
   --color-ink-faint: #61676f;
+  /* on-*: その色で塗った面の上の文字。ブラックでは塗りが明るくなるので text-white は使わない */
+  --color-on-ink: #ffffff;
   --color-line: #e7e4dc;
   --color-brand: #0b72b5;
+  --color-on-brand: #ffffff;
   --color-brand-dark: #075b91;
   --color-brand-soft: #e4f1fa;
-  /* 暗い背景 (お知らせなど) の上に置くリンクの青。ink の上で 4.5:1 以上 */
-  --color-brand-on-dark: #8cc8f0;
+  /* ink の背景 (お知らせ) の上に置くリンクの青。ink の上で 4.5:1 以上 */
+  --color-brand-on-ink: #8cc8f0;
   --color-accent: #0b6e65;
+  --color-on-accent: #ffffff;
   --color-accent-soft: #ddf1ee;
   --color-warn: #8a5a0f;
   --color-warn-soft: #fbf0db;
   --color-danger: #b3261e;
+  --color-on-danger: #ffffff;
   --color-danger-soft: #fbe7e4;
   --color-info: #28477d;
   --color-info-soft: #e5eaf3;
@@ -70,16 +82,96 @@
 
   --radius-card: 20px;
 
-  /* 影は「浮いている度合い」で 3 段階。色は ink を薄めたもの (真っ黒の影は濁って見える) */
-  --shadow-card: 0 1px 2px rgb(31 35 40 / 0.04), 0 2px 10px -4px rgb(31 35 40 / 0.08);
-  --shadow-raised: 0 12px 32px -12px rgb(31 35 40 / 0.28), 0 2px 6px rgb(31 35 40 / 0.06);
-  --shadow-brand: 0 8px 20px -8px rgb(11 114 181 / 0.65);
+  /*
+   * 影は「浮いている度合い」で 3 段階。色は ink を薄めたもの (真っ黒の影は濁って見える)。
+   * Tailwind は影の値をクラスに埋め込むので、テーマで変わる色だけを下の --shade-* で渡す。
+   */
+  --shadow-card: 0 1px 2px var(--shade-card-near), 0 2px 10px -4px var(--shade-card-far);
+  --shadow-raised: 0 12px 32px -12px var(--shade-raised-far), 0 2px 6px var(--shade-raised-near);
+  --shadow-brand: 0 8px 20px -8px var(--shade-brand);
 
   --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 :root {
   color-scheme: light;
+  --shade-card-near: rgb(31 35 40 / 0.04);
+  --shade-card-far: rgb(31 35 40 / 0.08);
+  --shade-raised-far: rgb(31 35 40 / 0.28);
+  --shade-raised-near: rgb(31 35 40 / 0.06);
+  --shade-brand: rgb(11 114 181 / 0.65);
+  /* 選択欄の矢印 (ink-soft の色) */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%234f5661' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+}
+
+/*
+ * ブラック。data-theme は src/lib/theme.ts が <html> に付ける。
+ *
+ *  - 背景は純黒。黒の上では影が見えないので、手前の面ほど明るくして奥行きを出す
+ *    (canvas → surface → surface-raised → surface-muted → selected)
+ *  - 面と文字は、ライトのオフホワイトと対になる、ほんのり温かい黒茶と生成り
+ *  - brand などの塗りは明るい色になるので、その上の文字は白ではなく on-* (濃い色) を使う
+ *  - ink も明るい色になるので、bg-ink のお知らせは明暗が反転する (黒い画面でも見落とさない)
+ *  - 文字色のコントラスト比はライトと同じく 4.5:1 以上 (tests/unit/theme-contrast.test.ts)
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-canvas: #000000;
+  --color-surface: #171614;
+  --color-surface-raised: #22201d;
+  --color-surface-muted: #282622;
+  --color-selected: #4a463e;
+  --color-skeleton: #37342e;
+  --color-ink: #f3f1ec;
+  --color-ink-soft: #bdb8ae;
+  --color-ink-faint: #9c978d;
+  --color-on-ink: #000000;
+  --color-line: #37342e;
+  --color-brand: #62b5ee;
+  --color-on-brand: #00213a;
+  --color-brand-dark: #97cff6;
+  --color-brand-soft: #0e2b40;
+  --color-brand-on-ink: #075b91;
+  --color-accent: #52c5b6;
+  --color-on-accent: #00231f;
+  --color-accent-soft: #0d302c;
+  --color-warn: #e6b563;
+  --color-warn-soft: #35270d;
+  --color-danger: #ff8f82;
+  --color-on-danger: #3b0703;
+  --color-danger-soft: #401814;
+  --color-info: #a3bcec;
+  --color-info-soft: #1b263b;
+  --color-coral: #f0895f;
+  --color-coral-dark: #ffb294;
+  --color-coral-soft: #3e1e12;
+  --color-cat-lime: #31451a;
+  --color-cat-lime-ink: #cfeba6;
+  --color-cat-yellow: #4a3c08;
+  --color-cat-yellow-ink: #fbe38a;
+  --color-cat-pink: #571f35;
+  --color-cat-pink-ink: #ffc6d9;
+  --color-cat-violet: #392a68;
+  --color-cat-violet-ink: #d8cbfc;
+  --color-cat-amber: #56330a;
+  --color-cat-amber-ink: #ffd296;
+  --color-cat-cyan: #0f4450;
+  --color-cat-cyan-ink: #a9e6ef;
+  --color-cat-fuchsia: #4f2054;
+  --color-cat-fuchsia-ink: #f3c6f5;
+  --color-cat-mint: #12452f;
+  --color-cat-mint-ink: #aeebcf;
+  --color-cat-sand: #463525;
+  --color-cat-sand-ink: #e6d3bd;
+  --color-cat-slate: #343c4a;
+  --color-cat-slate-ink: #d3dae6;
+
+  --shade-card-near: transparent;
+  --shade-card-far: transparent;
+  --shade-raised-far: rgb(0 0 0 / 0.8);
+  --shade-raised-near: transparent;
+  --shade-brand: transparent;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23bdb8ae' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
 }
 
 html {
@@ -222,7 +314,7 @@ details[open] > summary .details-chevron {
     background: linear-gradient(
       90deg,
       var(--color-surface-muted) 0%,
-      #f7f6f2 50%,
+      var(--color-skeleton) 50%,
       var(--color-surface-muted) 100%
     );
     background-size: 200% 100%;
@@ -243,10 +335,19 @@ dialog.sheet {
   padding: 0;
   border: 0;
   border-radius: 24px 24px 0 0;
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   color: var(--color-ink);
   box-shadow: var(--shadow-raised);
   padding-bottom: env(safe-area-inset-bottom);
+}
+/* ブラックでは影の代わりに上の縁で区切り、中のボタンも一段明るくする */
+[data-theme='dark'] dialog.sheet {
+  --color-surface: var(--color-surface-muted);
+  --color-line: var(--color-selected);
+  border-top: 1px solid var(--color-line);
+}
+[data-theme='dark'] dialog.sheet::backdrop {
+  background: rgb(0 0 0 / 0.64);
 }
 dialog.sheet[open] {
   animation: sheet-up 240ms var(--ease-out-soft);
