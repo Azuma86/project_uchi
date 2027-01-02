@@ -165,8 +165,9 @@ export function shortMonthLabel(monthKey: string): string {
   return `${Number(monthKey.slice(5, 7))}月`;
 }
 
+/** 年は 1900〜2099 だけを受け付ける (URL に 9999-12 などを入れられると、範囲クエリの上限が作れない) */
 export function isValidMonthKey(value: string): boolean {
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+  return /^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(value);
 }
 
 export function isValidDayKey(value: string): boolean {
