@@ -33,6 +33,17 @@ export function isPostedFor(item: Pick<RecurringItem, 'lastPostedMonth'>, monthK
   return item.lastPostedMonth !== null && item.lastPostedMonth >= monthKey;
 }
 
+/**
+ * 自動では記録できず、ホームで金額を入力してもらう固定費か
+ * (金額が毎回変わるもの、支払う人がペアから抜けたもの)。
+ */
+export function needsAmountInput(
+  item: Pick<RecurringItem, 'amount' | 'paidBy'>,
+  memberIds: readonly string[],
+): boolean {
+  return item.amount === null || !memberIds.includes(item.paidBy);
+}
+
 /** さかのぼって記録する月数の上限 (今月は数えない) */
 export const MAX_CATCH_UP_MONTHS = 12;
 

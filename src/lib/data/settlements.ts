@@ -3,6 +3,7 @@ import { FieldValue, type DocumentData } from 'firebase-admin/firestore';
 import { getDb } from '@/lib/firebase/admin';
 import { settlementDoc, settlementsCol, transactionDoc, transactionsCol } from '@/lib/data/paths';
 import { num, str, tsToIso } from '@/lib/firebase/converters';
+import { endOfJstMonthUtc, startOfJstMonthUtc } from '@/lib/datetime';
 import { conflict, notFound } from '@/lib/errors';
 import { computeNetBalance } from '@/lib/money/balance';
 import { settleStatusFor } from '@/lib/money/shares';
@@ -41,6 +42,19 @@ function toSettlement(id: string, familyId: string, data: DocumentData): Settlem
 export async function listSettlements(familyId: string, limit = 20): Promise<Settlement[]> {
   const snap = await settlementsCol(familyId).orderBy('settledAt', 'desc').limit(limit).get();
   return snap.docs.map((doc) => toSettlement(doc.id, familyId, doc.data()));
+}
+
+/** その月 (JST) に精算したもの (古い順)。1 項目の範囲条件なので複合インデックスは要らない */
+export async function listMonthSettlements(params: {
+  familyId: string;
+  yearMonth: string;
+}): Promise<Settlement[]> {
+  const snap = await settlementsCol(params.familyId)
+    .where('settledAt', '>=', startOfJstMonthUtc(params.yearMonth))
+    .where('settledAt', '<', endOfJstMonthUtc(params.yearMonth))
+    .orderBy('settledAt', 'asc')
+    .get();
+  return snap.docs.map((doc) => toSettlement(doc.id, params.familyId, doc.data()));
 }
 
 /**

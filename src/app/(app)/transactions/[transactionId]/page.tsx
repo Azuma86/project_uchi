@@ -4,7 +4,12 @@ import { requireSession } from '@/lib/auth/session';
 import { getHousehold } from '@/lib/data/household';
 import { getTransaction } from '@/lib/data/transactions';
 import { createReadUrl } from '@/lib/storage/gcs';
-import { formatJstDateWithWeekday, formatJstDateTime } from '@/lib/datetime';
+import {
+  formatJstDateWithWeekday,
+  formatJstDateTime,
+  isValidDayKey,
+  monthKeyOfDayKey,
+} from '@/lib/datetime';
 import { formatYen } from '@/lib/format';
 import { colorClass, findMember, toMemberViews } from '@/lib/members';
 import { canModifyTransaction, canTreat } from '@/lib/permissions';
@@ -34,11 +39,19 @@ const BURDEN_MODE_LABEL: Record<BurdenMode, string> = {
 
 export default async function TransactionDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ transactionId: string }>;
+  searchParams: Promise<{ calendar?: string | string[] }>;
 }) {
   const session = await requireSession();
   const { transactionId } = await params;
+  // カレンダーから開いたときは、選んでいた日に戻る
+  const { calendar } = await searchParams;
+  const backHref =
+    typeof calendar === 'string' && isValidDayKey(calendar)
+      ? `/transactions?view=calendar&month=${monthKeyOfDayKey(calendar)}&day=${calendar}`
+      : '/transactions';
   // URL から来る ID は Firestore のパスに使う前に形式を確かめる
   if (!idSchema.safeParse(transactionId).success) notFound();
 
@@ -67,7 +80,7 @@ export default async function TransactionDetailPage({
 
   return (
     <>
-      <AppHeader session={session} title="記録の詳細" backHref="/transactions" size="narrow" />
+      <AppHeader session={session} title="記録の詳細" backHref={backHref} size="narrow" />
       <PageMain size="narrow">
         <div className="flex flex-col gap-5">
           {/* 何にいくら */}

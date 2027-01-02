@@ -16,10 +16,13 @@ export function TransactionRow({
   transaction,
   members,
   showDate = true,
+  href = `/transactions/${transaction.id}`,
 }: {
   transaction: Transaction;
   members: MemberView[];
   showDate?: boolean;
+  /** 開く画面。戻り先を変えたいときに渡す */
+  href?: string;
 }) {
   const payer = findMember(members, transaction.paidBy);
   const title = transaction.memo || CATEGORY_LABEL[transaction.categoryId];
@@ -32,7 +35,7 @@ export function TransactionRow({
 
   return (
     <Link
-      href={`/transactions/${transaction.id}`}
+      href={href}
       className="flex min-h-[68px] items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/60 active:bg-surface-muted"
     >
       <CategoryIcon categoryId={transaction.categoryId} dotColor={payer.color} />
