@@ -7,11 +7,9 @@
     <!-- 表示テーマ。アプリ本体の src/lib/theme.ts と同じ設定を読む -->
     <script>
       try {
-        var theme = localStorage.getItem('uchi-plus:theme');
-        if (theme !== 'light' && theme !== 'dark') {
-          theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        if (localStorage.getItem('uchi-plus:theme') === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
         }
-        document.documentElement.setAttribute('data-theme', theme);
       } catch (e) {}
     </script>
     <style>

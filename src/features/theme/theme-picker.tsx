@@ -4,24 +4,11 @@ import { useState, useSyncExternalStore } from 'react';
 import { CheckIcon } from '@/components/ui/icons';
 import { Toast, ToastButton } from '@/components/ui/toast';
 import { cn } from '@/lib/cn';
-import {
-  readThemePreference,
-  saveThemePreference,
-  subscribeThemePreference,
-  type ThemePreference,
-} from '@/lib/theme';
+import { readTheme, saveTheme, subscribeTheme, type Theme } from '@/lib/theme';
 
-type Look = 'light' | 'dark';
-
-const OPTIONS: { value: ThemePreference; label: string; done: string; looks: Look[] }[] = [
-  {
-    value: 'system',
-    label: '端末に合わせる',
-    done: '表示を端末に合わせます',
-    looks: ['light', 'dark'],
-  },
-  { value: 'light', label: 'ライト', done: '表示をライトにしました', looks: ['light'] },
-  { value: 'dark', label: 'ブラック', done: '表示をブラックにしました', looks: ['dark'] },
+const OPTIONS: { value: Theme; label: string; done: string }[] = [
+  { value: 'light', label: 'ライト', done: '表示をライトにしました' },
+  { value: 'dark', label: 'ブラック', done: '表示をブラックにしました' },
 ];
 
 const NO_QUERY_KEYS: readonly string[] = [];
@@ -30,24 +17,24 @@ const UNDO_MS = 8000;
 /** 表示テーマの選択。この端末だけの設定で、押したらすぐ変わる (保存ボタンは無い) */
 export function ThemePicker() {
   // サーバーでは端末の設定が分からないので、読み込みが済むまではどれも選ばれていない状態で出す
-  const preference = useSyncExternalStore(subscribeThemePreference, readThemePreference, () => null);
+  const theme = useSyncExternalStore<Theme | null>(subscribeTheme, readTheme, () => null);
   const [changed, setChanged] = useState<{
     message: string;
-    previous: ThemePreference;
+    previous: Theme;
     serial: number;
   } | null>(null);
 
   function choose(option: (typeof OPTIONS)[number]) {
-    saveThemePreference(option.value);
+    saveTheme(option.value);
     setChanged((current) => ({
       message: option.done,
-      previous: preference ?? 'system',
+      previous: theme ?? 'light',
       serial: (current?.serial ?? 0) + 1,
     }));
   }
 
   function undo() {
-    if (changed) saveThemePreference(changed.previous);
+    if (changed) saveTheme(changed.previous);
     setChanged(null);
   }
 
@@ -55,9 +42,9 @@ export function ThemePicker() {
     <>
       <fieldset>
         <legend className="sr-only">表示テーマ</legend>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {OPTIONS.map((option) => {
-            const selected = option.value === preference;
+            const selected = option.value === theme;
             return (
               <label
                 key={option.value}
@@ -77,8 +64,8 @@ export function ThemePicker() {
                   onChange={() => choose(option)}
                   className="sr-only"
                 />
-                <Preview looks={option.looks} />
-                <span className="flex flex-1 items-center">{option.label}</span>
+                <Preview theme={option.value} />
+                <span>{option.label}</span>
                 <span
                   aria-hidden
                   className={cn(
@@ -113,34 +100,25 @@ export function ThemePicker() {
 }
 
 /** 見本の色。選ぶ前に両方を見せるので、いまのテーマで変わる色の変数は使わず globals.css の値を書く */
-const PREVIEW_COLOR: Record<Look, { canvas: string; card: string; line: string; text: string; brand: string }> = {
+const PREVIEW_COLOR: Record<Theme, { canvas: string; card: string; line: string; text: string; brand: string }> = {
   light: { canvas: '#f6f5f1', card: '#ffffff', line: '#e7e4dc', text: '#1f2328', brand: '#0b72b5' },
   dark: { canvas: '#000000', card: '#22201d', line: '#4a463e', text: '#f3f1ec', brand: '#62b5ee' },
 };
 
-function Preview({ looks }: { looks: Look[] }) {
+function Preview({ theme }: { theme: Theme }) {
+  const color = PREVIEW_COLOR[theme];
   return (
     <span
       aria-hidden
-      className="flex h-16 w-full overflow-hidden rounded-xl border border-line dark:border-selected"
+      className="flex h-16 w-full flex-col gap-1.5 overflow-hidden rounded-xl border border-line p-2 dark:border-selected"
+      style={{ backgroundColor: color.canvas }}
     >
-      {looks.map((look) => {
-        const color = PREVIEW_COLOR[look];
-        return (
-          <span
-            key={look}
-            className="flex flex-1 flex-col gap-1.5 px-2 py-2"
-            style={{ backgroundColor: color.canvas }}
-          >
-            <span className="h-1 w-3/5 rounded-full" style={{ backgroundColor: color.text }} />
-            <span
-              className="flex-1 rounded-md border"
-              style={{ backgroundColor: color.card, borderColor: color.line }}
-            />
-            <span className="h-2 rounded-full" style={{ backgroundColor: color.brand }} />
-          </span>
-        );
-      })}
+      <span className="h-1 w-3/5 rounded-full" style={{ backgroundColor: color.text }} />
+      <span
+        className="flex-1 rounded-md border"
+        style={{ backgroundColor: color.card, borderColor: color.line }}
+      />
+      <span className="h-2 rounded-full" style={{ backgroundColor: color.brand }} />
     </span>
   );
 }
