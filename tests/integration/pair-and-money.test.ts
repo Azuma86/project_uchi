@@ -32,7 +32,12 @@ import {
   updateRecurring,
 } from '@/lib/data/recurring';
 import { pendingMonths } from '@/lib/money/recurring';
-import { listSettlements, settleOpenTransactions, undoSettlement } from '@/lib/data/settlements';
+import {
+  listMonthSettlements,
+  listSettlements,
+  settleOpenTransactions,
+  undoSettlement,
+} from '@/lib/data/settlements';
 import { jstDayKey } from '@/lib/datetime';
 import { AppError } from '@/lib/errors';
 import { DEFAULT_VISIBLE_CATEGORY_IDS, type CategoryRules } from '@/lib/types';
@@ -347,6 +352,34 @@ describe('精算', () => {
     expect(await listSettlements(familyId)).toHaveLength(0);
     await deleteTransaction({ familyId, transactionId: id });
     expect(await getTransaction({ familyId, transactionId: id })).toBeNull();
+  });
+});
+
+describe('精算の月別の取得', () => {
+  it('JST の月の初めから終わりまでを、古い順に返す', async () => {
+    const { familyId } = await setupPair();
+    const col = getDb().collection(`families/${familyId}/settlements`);
+    const base = { fromUserId: PARTNER, toUserId: ME, amount: 100, transactionIds: [], createdBy: ME };
+    await Promise.all([
+      col.doc('before').set({ ...base, settledAt: new Date('2026-12-31T23:59:59.999+09:00') }),
+      col.doc('last').set({ ...base, settledAt: new Date('2027-01-31T23:59:59.999+09:00') }),
+      col.doc('first').set({ ...base, settledAt: new Date('2027-01-01T00:00:00+09:00') }),
+      col.doc('after').set({ ...base, settledAt: new Date('2027-02-01T00:00:00+09:00') }),
+    ]);
+
+    const result = await listMonthSettlements({ familyId, yearMonth: '2027-01' });
+    expect(result.map((s) => s.id)).toEqual(['first', 'last']);
+  });
+
+  it('取り消した精算は返さない', async () => {
+    const { familyId, context } = await setupPair();
+    await createTransaction({ familyId, userId: ME, input: input(), context });
+    const settlement = await settleOpenTransactions({ familyId, userId: ME, memberIds: [ME, PARTNER] });
+    const yearMonth = jstDayKey(settlement.settledAt).slice(0, 7);
+    expect(await listMonthSettlements({ familyId, yearMonth })).toHaveLength(1);
+
+    await undoSettlement({ familyId, settlementId: settlement.id, userId: ME });
+    expect(await listMonthSettlements({ familyId, yearMonth })).toHaveLength(0);
   });
 });
 

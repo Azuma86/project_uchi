@@ -9,7 +9,7 @@ import { listRecurring, postDueRecurring } from '@/lib/data/recurring';
 import { listMonthTransactions, listOpenTransactions } from '@/lib/data/transactions';
 import { computeNetBalance, summarizeMonth } from '@/lib/money/balance';
 import { buildMyMonth } from '@/lib/money/my-month';
-import { pendingMonths, upcomingPayments } from '@/lib/money/recurring';
+import { needsAmountInput, pendingMonths, upcomingPayments } from '@/lib/money/recurring';
 import {
   currentJstMonthKey,
   jstInputToUtc,
@@ -96,7 +96,7 @@ export default async function HomePage() {
   // 金額を入力してもらう固定費 (毎回金額が変わるもの、支払う人が抜けたもの)。
   // 何か月分かたまっていても、古い月から 1 つずつ出す (入力するか「なし」にすると次の月が出る)
   const pendingInputs = recurring.flatMap((item) => {
-    if (item.amount !== null && household.memberIds.includes(item.paidBy)) return [];
+    if (!needsAmountInput(item, household.memberIds)) return [];
     const month = pendingMonths(item, todayKey)[0];
     return month ? [{ item, month }] : [];
   });

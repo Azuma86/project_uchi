@@ -44,3 +44,19 @@ export function pickableCategoryIds(
 export function breakableCategoryLabel(id: CategoryId): string {
   return CATEGORY_LABEL[id].replace(/・/g, '・\u200b');
 }
+
+/** カレンダーのマス目 (スマホで 3〜4 文字) に入る短い名前。無いものは CATEGORY_LABEL のまま使う */
+const SHORT_LABEL: Partial<Record<CategoryId, string>> = {
+  dining: '外食',
+  transport: '交通',
+  furniture: '家具',
+  clothing: '服',
+  hobby: '趣味',
+  gift: '交際',
+  education: '勉強',
+  tax: '税金',
+};
+
+export function shortCategoryLabel(id: CategoryId): string {
+  return SHORT_LABEL[id] ?? CATEGORY_LABEL[id];
+}

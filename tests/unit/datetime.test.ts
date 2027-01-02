@@ -134,6 +134,9 @@ describe('バリデーション', () => {
     expect(isValidMonthKey('2026-13')).toBe(false);
     expect(isValidMonthKey('2026-9')).toBe(false);
     expect(isValidMonthKey('../etc')).toBe(false);
+    // 範囲クエリの上限・下限が作れない年は受け付けない
+    expect(isValidMonthKey('9999-12')).toBe(false);
+    expect(isValidMonthKey('0000-01')).toBe(false);
   });
 
   it('日付キーの形式を検証する', () => {

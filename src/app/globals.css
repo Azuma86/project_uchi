@@ -39,6 +39,30 @@
   --color-coral: #c4532a;
   --color-coral-dark: #9e3f1c;
   --color-coral-soft: #fbe9e1;
+  /*
+   * カテゴリの色 (カレンダーのラベル)。使い分けは src/lib/category-colors.ts。
+   * -ink は同じ色みの文字色で、淡い方の上で 6:1 以上。ふたりの色と紛れないよう青とコーラルは避ける。
+   */
+  --color-cat-lime: #cfeaa8;
+  --color-cat-lime-ink: #33530f;
+  --color-cat-yellow: #fde58a;
+  --color-cat-yellow-ink: #5c4500;
+  --color-cat-pink: #ffcbdc;
+  --color-cat-pink-ink: #861c45;
+  --color-cat-violet: #dacdfb;
+  --color-cat-violet-ink: #48298f;
+  --color-cat-amber: #ffd59a;
+  --color-cat-amber-ink: #6b3a00;
+  --color-cat-cyan: #aee6ee;
+  --color-cat-cyan-ink: #0a4d58;
+  --color-cat-fuchsia: #f2c4f4;
+  --color-cat-fuchsia-ink: #6c1b73;
+  --color-cat-mint: #b4ebd3;
+  --color-cat-mint-ink: #0c5038;
+  --color-cat-sand: #dfcdb8;
+  --color-cat-sand-ink: #54391f;
+  --color-cat-slate: #d3dae5;
+  --color-cat-slate-ink: #323d4f;
 
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP',
