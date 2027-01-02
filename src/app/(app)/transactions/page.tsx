@@ -138,7 +138,7 @@ export default async function TransactionsPage({
                   className={cn(
                     'flex min-h-[44px] items-center rounded-full px-5 text-sm font-bold transition-all',
                     view === option.value
-                      ? 'bg-surface text-ink shadow-card'
+                      ? 'bg-selected text-ink shadow-card'
                       : 'text-ink-faint hover:text-ink-soft',
                   )}
                 >
@@ -192,7 +192,7 @@ export default async function TransactionsPage({
                       className={cn(
                         'pressable flex min-h-[40px] shrink-0 items-center rounded-full border px-4 text-sm font-semibold',
                         filter === option.value
-                          ? 'border-ink bg-ink text-white'
+                          ? 'border-ink bg-ink text-on-ink'
                           : 'border-line bg-surface text-ink-soft hover:bg-surface-muted',
                       )}
                     >

@@ -13,6 +13,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { MemberDot, SplitDot } from '@/components/ui/member-dot';
 import { SignOutButton } from '@/features/auth/sign-out-button';
 import { InviteCodeCard, LeaveFamilyForm, ProfileForm } from '@/features/family/settings-forms';
+import { ThemePicker } from '@/features/theme/theme-picker';
 import { APP_NAME, APP_TAGLINE } from '@/lib/constants';
 
 export const metadata: Metadata = { title: '設定' };
@@ -53,6 +54,11 @@ export default async function SettingsPage() {
               <p className="truncate text-sm text-ink-faint">{session.email ?? 'メールアドレス未設定'}</p>
             </div>
           </Card>
+
+          <section>
+            <SectionHeader title="表示" />
+            <ThemePicker />
+          </section>
 
           <section>
             <SectionHeader title="ふたり" />

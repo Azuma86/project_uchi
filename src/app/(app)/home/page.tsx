@@ -465,7 +465,7 @@ function SetupStep({
       <span
         className={cn(
           'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
-          done ? 'bg-accent text-white' : 'border-2 border-line bg-surface text-ink-soft',
+          done ? 'bg-accent text-on-accent' : 'border-2 border-line bg-surface text-ink-soft',
         )}
         aria-hidden
       >

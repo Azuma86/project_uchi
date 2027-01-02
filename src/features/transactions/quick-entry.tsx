@@ -411,7 +411,7 @@ function QuickEntryForm({
                   className={cn(
                     // 見た目は低く (1 画面に収めるため)、押せる範囲は上下に広げる
                     "relative flex min-h-[30px] items-center gap-1 rounded-full px-3.5 text-[13px] font-bold transition-all after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']",
-                    selected ? 'bg-surface text-ink shadow-card' : 'text-ink-faint hover:text-ink-soft',
+                    selected ? 'bg-selected text-ink shadow-card' : 'text-ink-faint hover:text-ink-soft',
                   )}
                 >
                   {option.value === 'me' ? <LockIcon size={14} /> : null}
@@ -467,7 +467,7 @@ function QuickEntryForm({
                   onClick={() => setPaidBy(member.userId)}
                   className={cn(
                     'flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold transition-all',
-                    selected ? 'bg-surface text-ink shadow-card' : 'text-ink-faint hover:text-ink-soft',
+                    selected ? 'bg-selected text-ink shadow-card' : 'text-ink-faint hover:text-ink-soft',
                   )}
                 >
                   <MemberDot color={member.color} className={cn(!selected && 'opacity-50')} />

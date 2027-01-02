@@ -237,7 +237,7 @@ export function FixedCostForm({
             />
             <span
               aria-hidden
-              className="relative h-7 w-12 shrink-0 rounded-full bg-line transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand after:absolute after:left-0.5 after:top-0.5 after:h-6 after:w-6 after:rounded-full after:bg-white after:shadow-card after:transition-transform peer-checked:after:translate-x-5"
+              className="relative h-7 w-12 shrink-0 rounded-full bg-line transition-colors dark:bg-selected peer-checked:bg-accent dark:peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand after:absolute after:left-0.5 after:top-0.5 after:h-6 after:w-6 after:rounded-full after:bg-white after:shadow-card after:transition-transform peer-checked:after:translate-x-5 peer-checked:after:bg-on-accent"
             />
           </label>
         ) : (

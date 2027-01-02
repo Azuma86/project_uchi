@@ -16,7 +16,7 @@ export default function NotFound() {
       </p>
       <Link
         href="/"
-        className="pressable mt-3 inline-flex min-h-[48px] items-center rounded-2xl bg-brand px-6 font-semibold text-white shadow-brand"
+        className="pressable mt-3 inline-flex min-h-[48px] items-center rounded-2xl bg-brand px-6 font-semibold text-on-brand shadow-brand"
       >
         ホームへ戻る
       </Link>

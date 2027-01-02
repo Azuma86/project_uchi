@@ -177,7 +177,7 @@ function DayNumber({
       className={cn(
         'tabular flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[13px]',
         isSelected
-          ? 'border-ink bg-ink font-bold text-white'
+          ? 'border-ink bg-ink font-bold text-on-ink'
           : isToday
             ? 'border-ink font-bold text-ink'
             : 'border-transparent font-medium text-ink',
@@ -204,7 +204,7 @@ function Label({ label, className }: { label: CalendarLabel; className: string }
         label.kind === 'spending' && color?.fill,
         label.kind === 'posted' && cn('border-l-[3px]', color?.fill, color?.border),
         label.kind === 'planned' && cn('border border-dashed bg-surface', color?.border),
-        label.kind === 'settlement' && 'bg-accent text-white',
+        label.kind === 'settlement' && 'bg-accent text-on-accent',
       )}
     >
       {/* 入りきらない名前は「…」を付けずに切る (狭いマス目で 1 文字でも多く見せる) */}

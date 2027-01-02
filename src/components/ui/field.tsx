@@ -68,17 +68,14 @@ export function TextArea({ className, ...props }: TextareaHTMLAttributes<HTMLTex
  *
  * OS 既定の矢印は見た目がバラバラなので appearance-none で消し、
  * 自前の ∨ アイコンを背景に描いている
- * (画像ファイルを増やさないよう SVG を data URI で埋め込む)。
+ * (SVG の data URI。文字色を変数で渡せないので、テーマごとの絵を globals.css に置く)。
  */
-const SELECT_CHEVRON =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%234f5661' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E\")";
-
 export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
       className={cn(CONTROL, 'appearance-none bg-no-repeat pr-10 text-[16px]', className)}
       style={{
-        backgroundImage: SELECT_CHEVRON,
+        backgroundImage: 'var(--select-chevron)',
         backgroundPosition: 'right 12px center',
         backgroundSize: '18px 18px',
       }}
@@ -151,7 +148,7 @@ export function SegmentedControl<T extends string>({
           onClick={() => onChange(optionValue)}
           className={cn(
             'min-h-[42px] flex-1 whitespace-nowrap rounded-xl px-1 text-[13px] font-semibold transition-all sm:text-sm',
-            value === optionValue ? 'bg-surface text-ink shadow-card' : 'text-ink-soft hover:text-ink',
+            value === optionValue ? 'bg-selected text-ink shadow-card' : 'text-ink-soft hover:text-ink',
           )}
         >
           {optionLabel}

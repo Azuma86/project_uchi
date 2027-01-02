@@ -14,7 +14,7 @@
  *   設計は docs/adr/009-offline-entry.md を参照。
  */
 
-const STATIC_CACHE = 'uchi-plus-v3';
+const STATIC_CACHE = 'uchi-plus-v4';
 const STATIC_ASSETS = [
   '/offline.html',
   '/icons/icon-192.png',
